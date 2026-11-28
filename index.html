@@ -181,6 +181,36 @@ tbody tr.selected td{background:rgba(0,119,182,.08)!important;}
 .upload-zone:hover{border-color:var(--blue);background:rgba(0,119,182,.08);}
 .mismatch-item{display:flex;align-items:flex-start;gap:12px;padding:11px 14px;border-radius:10px;background:var(--red-lt);border:1px solid #fca5a5;margin-bottom:8px;}
 .warn-item{display:flex;align-items:flex-start;gap:12px;padding:11px 14px;border-radius:10px;background:#fff3e0;border:1px solid #fed7aa;margin-bottom:8px;}
+/* REPORTS */
+.rpt-pill{padding:7px 15px;border-radius:100px;font-size:12px;font-weight:700;cursor:pointer;border:1.5px solid var(--gray-bdr);background:var(--gray-bg);color:var(--text3);transition:all .15s;}
+.rpt-pill.active{background:var(--blue);color:#fff;border-color:var(--blue);}
+.rpt-sec{padding:16px 20px;border-top:1px solid var(--gray-bdr);}
+.rpt-sec-title{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.07em;color:var(--text2);margin-bottom:10px;}
+.rpt-tbl{width:100%;border-collapse:collapse;font-size:12.5px;}
+.rpt-tbl th{font-size:9.5px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--text3);padding:7px 9px;text-align:left;background:rgba(0,0,0,.035);border-bottom:1.5px solid var(--gray-bdr);white-space:nowrap;}
+.rpt-tbl th.r,.rpt-tbl td.r{text-align:right;}
+.rpt-tbl td{padding:7px 9px;border-bottom:1px solid rgba(221,227,236,.55);font-family:'IBM Plex Mono',monospace;}
+.rpt-tbl td.lbl{font-family:inherit;font-weight:600;}
+.rpt-tbl tr.sub td{background:rgba(0,0,0,.018);font-size:11.5px;}
+.rpt-tbl tr.tot td{font-weight:800;border-top:2px solid var(--text1);border-bottom:none;background:rgba(0,119,182,.055);}
+.rpt-tbl tr.grand td{font-weight:800;border-top:2.5px solid var(--text1);background:rgba(0,119,182,.1);font-size:13.5px;}
+.rpt-kpi-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px;margin-bottom:4px;}
+.rpt-kpi{background:var(--gray-bg);border:1px solid var(--gray-bdr);border-radius:10px;padding:11px 13px;}
+.rpt-kpi-lbl{font-size:9.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);margin-bottom:3px;}
+.rpt-kpi-val{font-size:17px;font-weight:800;font-family:'IBM Plex Mono',monospace;color:var(--text1);}
+.rpt-note{font-size:11px;color:var(--text3);line-height:1.5;padding:12px 20px;background:#fff8e6;border-top:1px solid #fde68a;}
+.rpt-hdr{padding:16px 20px;background:var(--blue);color:#fff;}
+@media print{
+  body *{visibility:hidden;}
+  #report-card,#report-card *{visibility:visible;}
+  #report-card{position:absolute;left:0;top:0;width:100%;box-shadow:none;border:none;}
+  #report-card .card-body,#report-card .card-hdr{display:none!important;}
+  .rpt-hdr{background:#003c6e!important;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+  .rpt-tbl{font-size:10px;}
+  .rpt-tbl th,.rpt-tbl td{padding:4px 6px;}
+  .rpt-sec{page-break-inside:avoid;}
+  @page{margin:0.5in;}
+}
 /* SETTINGS */
 .settings-section{margin-bottom:24px;}
 .settings-section-title{font-size:13px;font-weight:800;color:var(--text1);margin-bottom:12px;display:flex;align-items:center;gap:10px;}
@@ -574,6 +604,63 @@ input[type=radio]{accent-color:var(--blue);width:14px;height:14px;cursor:pointer
           <div class="t-wrap"><table><thead><tr><th>Effective Date</th><th>Monthly Fee</th><th></th></tr></thead><tbody id="ns-fee-tbody"></tbody></table></div>
         </div>
       </div>
+    </div>
+
+    <!-- ═══ REPORTS ═══ -->
+    <div class="card" id="report-card" style="margin-top:16px;">
+      <div class="card-hdr">
+        <div class="card-title">📊 Reports</div>
+        <div style="display:flex;gap:6px;">
+          <button class="btn btn-ghost btn-sm" onclick="printReport()" id="rpt-print-btn" style="display:none;">🖨 Print / PDF</button>
+          <button class="btn btn-ghost btn-sm" onclick="exportReportCsv()" id="rpt-csv-btn" style="display:none;">⬇ CSV</button>
+        </div>
+      </div>
+      <div class="card-body">
+        <!-- Report type selector -->
+        <div style="margin-bottom:14px;">
+          <div class="modal-lbl" style="margin-bottom:7px;">Report Type</div>
+          <div style="display:flex;flex-wrap:wrap;gap:7px;" id="rpt-type-pills">
+            <div class="rpt-pill active" data-rtype="code"   onclick="setRptType('code')">By Service Code</div>
+            <div class="rpt-pill"        data-rtype="emp"    onclick="setRptType('emp')">By Employee</div>
+            <div class="rpt-pill"        data-rtype="detail" onclick="setRptType('detail')">Detailed by Pay Period</div>
+          </div>
+        </div>
+
+        <!-- Filters -->
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px;">
+          <div>
+            <div class="modal-lbl" style="margin-bottom:5px;">From (period start)</div>
+            <input class="modal-input" type="date" id="rpt-from">
+          </div>
+          <div>
+            <div class="modal-lbl" style="margin-bottom:5px;">To (period end)</div>
+            <input class="modal-input" type="date" id="rpt-to">
+          </div>
+          <div>
+            <div class="modal-lbl" style="margin-bottom:5px;">Service Code</div>
+            <select class="modal-input" id="rpt-code">
+              <option value="all">All codes</option>
+              <option value="310">310 — Respite</option>
+              <option value="320">320 — Community Living</option>
+              <option value="331">331 — NextStep</option>
+              <option value="ite">ITE — Training &amp; Ed</option>
+            </select>
+          </div>
+          <div>
+            <div class="modal-lbl" style="margin-bottom:5px;">Employee</div>
+            <select class="modal-input" id="rpt-emp"><option value="all">All employees</option></select>
+          </div>
+        </div>
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+          <button class="btn btn-blue" onclick="runReport()">Generate Report</button>
+          <button class="btn btn-ghost btn-sm" onclick="rptPreset('cycle')">Full Cycle</button>
+          <button class="btn btn-ghost btn-sm" onclick="rptPreset('ytd')">Year to Date</button>
+          <button class="btn btn-ghost btn-sm" onclick="rptPreset('q')">Last 90 Days</button>
+          <button class="btn btn-ghost btn-sm" onclick="rptReset()">Clear</button>
+        </div>
+      </div>
+      <div id="rpt-output"></div>
     </div>
   </div>
 </div>
@@ -2501,10 +2588,491 @@ function openR3Kp(field) {
 
 
 // ══════════════════════════════════════
+// REPORTS
+// ══════════════════════════════════════
+var rptType     = 'code';
+var _rptLastRows = [];   // flat rows for CSV export
+var _rptLastName = 'report';
+
+function setRptType(t){
+  rptType = t;
+  document.querySelectorAll('#rpt-type-pills .rpt-pill').forEach(function(el){
+    el.classList.toggle('active', el.getAttribute('data-rtype') === t);
+  });
+  var out = document.getElementById('rpt-output');
+  if (out && out.innerHTML.trim()) runReport();
+}
+
+// Parse a period label ("10/1/26 - 10/15/26") into {start,end} Date objects
+function rptPeriodRange(p){
+  var parts = (p.label||'').split(' - ');
+  if (parts.length < 2) return null;
+  var parseD = function(s){
+    var m = s.trim().match(/(\d+)\/(\d+)\/(\d+)/);
+    if (!m) return null;
+    var yr = parseInt(m[3]); if (yr < 100) yr += 2000;
+    return new Date(yr, parseInt(m[1])-1, parseInt(m[2]));
+  };
+  var a = parseD(parts[0]), b = parseD(parts[1]);
+  if (!a || !b) return null;
+  return {start:a, end:b};
+}
+
+function rptPreset(kind){
+  var cyc = cycles.find(function(c){return c.id===currentCycle;}) || {start:'2025-12-01', end:'2026-11-30'};
+  var fromEl = document.getElementById('rpt-from'), toEl = document.getElementById('rpt-to');
+  var n = new Date();
+  if (kind === 'cycle'){
+    fromEl.value = cyc.start; toEl.value = cyc.end;
+  } else if (kind === 'ytd'){
+    fromEl.value = n.getFullYear()+'-01-01';
+    toEl.value   = isoFromDate(n);
+  } else if (kind === 'q'){
+    var d90 = new Date(n.getTime() - 90*86400000);
+    fromEl.value = isoFromDate(d90);
+    toEl.value   = isoFromDate(n);
+  }
+  runReport();
+}
+
+function rptReset(){
+  ['rpt-from','rpt-to'].forEach(function(id){ document.getElementById(id).value=''; });
+  document.getElementById('rpt-code').value   = 'all';
+  document.getElementById('rpt-emp').value    = 'all';
+  document.getElementById('rpt-output').innerHTML = '';
+  document.getElementById('rpt-print-btn').style.display = 'none';
+  document.getElementById('rpt-csv-btn').style.display   = 'none';
+  _rptLastRows = [];
+}
+
+// Collect the periods matching the current filter set
+function rptFilteredPeriods(){
+  var fromV   = document.getElementById('rpt-from').value;
+  var toV     = document.getElementById('rpt-to').value;
+  var codeV   = document.getElementById('rpt-code').value;
+
+  return periods.filter(function(p){
+    if ((p.cycleId||'2025-26') !== currentCycle) return false;
+    if (codeV !== 'all' && p.code !== codeV) return false;
+    if (fromV || toV){
+      var r = rptPeriodRange(p);
+      if (!r) return false;
+      // Include the period when its window overlaps the requested range
+      if (fromV && isoFromDate(r.end)   < fromV) return false;
+      if (toV   && isoFromDate(r.start) > toV)   return false;
+    }
+    return true;
+  }).sort(function(a,b){
+    var ra = rptPeriodRange(a), rb = rptPeriodRange(b);
+    if (ra && rb) return ra.start - rb.start;
+    return (parseInt((a.id||'').replace(/\D/g,''))||0) - (parseInt((b.id||'').replace(/\D/g,''))||0);
+  });
+}
+
+// Per-period, per-employee figures — always computed live from the Clock Log.
+function rptPeriodFigures(p){
+  // Every period is computed live from the Clock Log under CA overtime rules.
+  // Nothing here depends on the Reconcile tab.
+  var taxRate    = taxRateForDate(p.label ? p.label.slice(0,10) : todayStr());
+  var activeEmps = getPeriodActiveEmps(p);
+  var empFilter  = document.getElementById('rpt-emp').value;
+  var rows = [], gross = 0, tax = 0, hrs = 0, anyEst = false;
+
+  activeEmps.forEach(function(e){
+    if (empFilter !== 'all' && e !== empFilter) return;
+    var ot = calcEmpPeriodOT(p, e);
+    if (ot.total === 0 && ot.gross === 0) return;   // no activity this period
+    var rate = getRate(e, p.label ? p.label.slice(0,8) : todayStr());
+    var eTax = +(ot.gross * taxRate).toFixed(2);
+    if (ot.estimated) anyEst = true;
+    rows.push({
+      emp:e, name:(employees[e]||EMP_DEFS[e]||{name:e}).name,
+      reg:ot.reg, ot15:ot.ot15, ot2:ot.ot2, hrs:ot.total,
+      rateReg:rate.reg, rateOt:rate.ot, rateOt2:rate.ot2,
+      gross:ot.gross, tax:eTax, total:+(ot.gross+eTax).toFixed(2),
+      estimated:!!ot.estimated
+    });
+    gross += ot.gross; tax += eTax; hrs += ot.total;
+  });
+
+  return {
+    rows:rows, hrs:+hrs.toFixed(2), gross:+gross.toFixed(2),
+    tax:+tax.toFixed(2), total:+(gross+tax).toFixed(2),
+    taxRate:taxRate, estimated:anyEst
+  };
+}
+
+function runReport(){
+  var pers = rptFilteredPeriods();
+  var out  = document.getElementById('rpt-output');
+  if (!out) return;
+
+  if (!pers.length){
+    out.innerHTML = '<div class="rpt-sec" style="color:var(--text3);font-size:13px;">'
+      + 'No pay periods match these filters.</div>';
+    document.getElementById('rpt-print-btn').style.display = 'none';
+    document.getElementById('rpt-csv-btn').style.display   = 'none';
+    _rptLastRows = [];
+    return;
+  }
+
+  var html = rptHeaderHtml(pers);
+  if      (rptType === 'code')   html += rptByCode(pers);
+  else if (rptType === 'emp')    html += rptByEmp(pers);
+  else                           html += rptByPeriod(pers);
+  html += rptFooterNote();
+
+  out.innerHTML = html;
+  document.getElementById('rpt-print-btn').style.display = '';
+  document.getElementById('rpt-csv-btn').style.display   = '';
+}
+
+function rptHeaderHtml(pers){
+  var titles = {code:'Expenditure Summary by Service Code',
+                emp:'Expenditure Summary by Employee',
+                detail:'Detailed Pay Period Report'};
+  var fromV = document.getElementById('rpt-from').value;
+  var toV   = document.getElementById('rpt-to').value;
+  var rng;
+  if (fromV || toV){
+    rng = (fromV ? fmtDateUS(fromV) : 'start') + ' – ' + (toV ? fmtDateUS(toV) : 'present');
+  } else {
+    var r0 = rptPeriodRange(pers[0]), rN = rptPeriodRange(pers[pers.length-1]);
+    rng = (r0 ? fmtDateUS(isoFromDate(r0.start)) : '—') + ' – ' + (rN ? fmtDateUS(isoFromDate(rN.end)) : '—');
+  }
+  var codeV = document.getElementById('rpt-code').value;
+  var empV  = document.getElementById('rpt-emp').value;
+  var chips = [];
+  if (codeV !== 'all') chips.push('Code ' + codeV.toUpperCase());
+  if (empV  !== 'all') chips.push((employees[empV]||EMP_DEFS[empV]||{name:empV}).name);
+
+  _rptLastName = 'sdp_' + rptType + '_' + todayStr();
+
+  return '<div class="rpt-hdr">'
+    + '<div style="font-size:16px;font-weight:800;margin-bottom:3px;">' + titles[rptType] + '</div>'
+    + '<div style="font-size:11.5px;opacity:.85;font-family:IBM Plex Mono,monospace;">'
+      + rng + ' &nbsp;·&nbsp; Cycle ' + currentCycle + ' &nbsp;·&nbsp; ' + pers.length + ' period' + (pers.length===1?'':'s')
+      + (chips.length ? ' &nbsp;·&nbsp; ' + chips.join(' · ') : '')
+    + '</div>'
+    + '<div style="font-size:10px;opacity:.65;margin-top:4px;">Generated ' + fmtDateUS(todayStr()) + '</div>'
+  + '</div>';
+}
+
+function rptKpis(hrs, gross, tax){
+  return '<div class="rpt-sec"><div class="rpt-kpi-row">'
+    + '<div class="rpt-kpi"><div class="rpt-kpi-lbl">Total Hours</div><div class="rpt-kpi-val">' + hrs.toFixed(2) + '</div></div>'
+    + '<div class="rpt-kpi"><div class="rpt-kpi-lbl">Gross Wages</div><div class="rpt-kpi-val">' + fmt(gross) + '</div></div>'
+    + '<div class="rpt-kpi"><div class="rpt-kpi-lbl">Employer Burden</div><div class="rpt-kpi-val">' + fmt(tax) + '</div></div>'
+    + '<div class="rpt-kpi"><div class="rpt-kpi-lbl">Total Expended</div><div class="rpt-kpi-val" style="color:var(--blue);">' + fmt(gross+tax) + '</div></div>'
+  + '</div></div>';
+}
+
+// ── (1) BY SERVICE CODE ──
+function rptByCode(pers){
+  var cats      = cycleCats();
+  var empFilter = document.getElementById('rpt-emp').value;
+  var byCode = {};
+  pers.forEach(function(p){
+    var f = rptPeriodFigures(p);
+    // With an employee filter on, a period the person didn't work contributes
+    // nothing — don't count it as one of that code's periods.
+    if (empFilter !== 'all' && f.hrs === 0 && f.gross === 0) return;
+    var c = p.code || '320';
+    if (!byCode[c]) byCode[c] = {hrs:0, gross:0, tax:0, n:0, est:false};
+    byCode[c].hrs   += f.hrs;
+    byCode[c].gross += f.gross;
+    byCode[c].tax   += f.tax;
+    byCode[c].n     += 1;
+    if (f.estimated) byCode[c].est = true;
+  });
+
+  if (!Object.keys(byCode).length){
+    return rptKpis(0,0,0)
+      + '<div class="rpt-sec" style="color:var(--text3);font-size:13px;">'
+      + 'No expenditures recorded for this employee in any matching pay period.</div>';
+  }
+
+  var tH=0, tG=0, tX=0;
+  // Budget / Remaining compare spend against the WHOLE code's budget, so they
+  // are meaningless once a single employee is isolated. Drop them in that case.
+  var showBudget = (empFilter === 'all');
+  _rptLastRows = showBudget
+    ? [['Service Code','Description','Periods','Hours','Gross Wages','Employer Burden','Total Expended','Orig. Budget','Remaining']]
+    : [['Service Code','Description','Periods','Hours','Gross Wages','Employer Burden','Total Expended']];
+
+  var rows = Object.keys(byCode).sort().map(function(c){
+    var v   = byCode[c];
+    var cat = cats[c] || {label:'\u2014', origBudget:0};
+    var tot = +(v.gross + v.tax).toFixed(2);
+    var rem = +(cat.origBudget - tot).toFixed(2);
+    tH+=v.hrs; tG+=v.gross; tX+=v.tax;
+    var csvRow = [c.toUpperCase(), cat.label, v.n, v.hrs.toFixed(2),
+      v.gross.toFixed(2), v.tax.toFixed(2), tot.toFixed(2)];
+    if (showBudget) csvRow.push(cat.origBudget.toFixed(2), rem.toFixed(2));
+    _rptLastRows.push(csvRow);
+    return '<tr>'
+      + '<td class="lbl"><span class="badge b' + c + '">' + c.toUpperCase() + '</span></td>'
+      + '<td class="lbl">' + cat.label + (v.est ? ' <span style="font-size:9px;color:var(--orange);">EST</span>' : '') + '</td>'
+      + '<td class="r">' + v.n + '</td>'
+      + '<td class="r">' + v.hrs.toFixed(2) + '</td>'
+      + '<td class="r">' + fmt(v.gross) + '</td>'
+      + '<td class="r">' + fmt(v.tax) + '</td>'
+      + '<td class="r"><strong>' + fmt(tot) + '</strong></td>'
+      + (showBudget
+          ? '<td class="r">' + fmt(cat.origBudget) + '</td>'
+            + '<td class="r" style="color:' + (rem<0?'var(--red)':'var(--green,#16a34a)') + ';">' + fmt(rem) + '</td>'
+          : '')
+    + '</tr>';
+  }).join('');
+
+  var grand   = +(tG+tX).toFixed(2);
+  var totPers = Object.keys(byCode).reduce(function(s,c){ return s + byCode[c].n; }, 0);
+  var totRow  = ['TOTAL','', totPers, tH.toFixed(2), tG.toFixed(2), tX.toFixed(2), grand.toFixed(2)];
+  if (showBudget) totRow.push('','');
+  _rptLastRows.push(totRow);
+
+  return rptKpis(tH, tG, tX)
+    + '<div class="rpt-sec"><div class="rpt-sec-title">Expended by Service Code'
+      + (showBudget ? '' : ' <span style="font-weight:600;text-transform:none;letter-spacing:0;color:var(--text3);">(single employee \u2014 budget columns omitted)</span>')
+    + '</div>'
+    + '<div class="t-wrap"><table class="rpt-tbl">'
+    + '<thead><tr><th>Code</th><th>Description</th><th class="r">Periods</th><th class="r">Hours</th>'
+    + '<th class="r">Gross Wages</th><th class="r">Employer Burden</th><th class="r">Total Expended</th>'
+    + (showBudget ? '<th class="r">Orig. Budget</th><th class="r">Remaining</th>' : '')
+    + '</tr></thead>'
+    + '<tbody>' + rows
+    + '<tr class="grand"><td class="lbl">TOTAL</td><td></td>'
+      + '<td class="r">' + totPers + '</td>'
+      + '<td class="r">' + tH.toFixed(2) + '</td>'
+      + '<td class="r">' + fmt(tG) + '</td>'
+      + '<td class="r">' + fmt(tX) + '</td>'
+      + '<td class="r">' + fmt(grand) + '</td>'
+      + (showBudget ? '<td></td><td></td>' : '')
+    + '</tr>'
+    + '</tbody></table></div></div>';
+}
+
+// ── (2) BY EMPLOYEE ──
+function rptByEmp(pers){
+  var byEmp = {};
+  pers.forEach(function(p){
+    var f = rptPeriodFigures(p);
+    f.rows.forEach(function(r){
+      // A period the person logged nothing in is not one of their periods.
+      if (r.hrs === 0 && r.gross === 0) return;
+      if (!byEmp[r.emp]) byEmp[r.emp] = {name:r.name, reg:0, ot15:0, ot2:0, hrs:0,
+                                         gross:0, tax:0, n:0, est:false, codes:{}};
+      var b = byEmp[r.emp];
+      b.reg += r.reg; b.ot15 += r.ot15; b.ot2 += r.ot2; b.hrs += r.hrs;
+      b.gross += r.gross; b.tax += r.tax; b.n += 1;
+      if (r.estimated) b.est = true;
+      var c = p.code || '320';
+      b.codes[c] = +((b.codes[c]||0) + r.gross + r.tax).toFixed(2);
+    });
+  });
+
+  if (!Object.keys(byEmp).length){
+    return rptKpis(0,0,0)
+      + '<div class="rpt-sec" style="color:var(--text3);font-size:13px;">'
+      + 'No hours recorded for the selected employee in any matching pay period.</div>';
+  }
+
+  var tR=0,t15=0,t2=0,tH=0,tG=0,tX=0;
+  _rptLastRows = [['Employee','Periods','Reg Hrs','OT 1.5x Hrs','OT 2x Hrs','Total Hrs','Gross Wages','Employer Burden','Total Cost','By Code']];
+
+  var keys = Object.keys(byEmp).sort(function(a,b){ return byEmp[b].gross - byEmp[a].gross; });
+  var rows = keys.map(function(k){
+    var b   = byEmp[k];
+    var tot = +(b.gross + b.tax).toFixed(2);
+    var col = (EMP_COL[k] || {accent:'#0077b6'}).accent;
+    tR+=b.reg; t15+=b.ot15; t2+=b.ot2; tH+=b.hrs; tG+=b.gross; tX+=b.tax;
+    var codeStr = Object.keys(b.codes).sort().map(function(c){
+      return c.toUpperCase()+': '+fmt(b.codes[c]);
+    }).join('  ');
+    _rptLastRows.push([b.name, b.n, b.reg.toFixed(2), b.ot15.toFixed(2), b.ot2.toFixed(2),
+      b.hrs.toFixed(2), b.gross.toFixed(2), b.tax.toFixed(2), tot.toFixed(2), codeStr]);
+    return '<tr>'
+      + '<td class="lbl" style="color:' + col + ';font-weight:700;">' + b.name
+        + (b.est ? ' <span style="font-size:9px;color:var(--orange);">EST</span>' : '') + '</td>'
+      + '<td class="r">' + b.n + '</td>'
+      + '<td class="r">' + b.reg.toFixed(2) + '</td>'
+      + '<td class="r" style="color:' + (b.ot15>0?'var(--orange)':'var(--text3)') + ';">' + (b.ot15>0?b.ot15.toFixed(2):'—') + '</td>'
+      + '<td class="r" style="color:' + (b.ot2>0?'var(--red)':'var(--text3)') + ';">' + (b.ot2>0?b.ot2.toFixed(2):'—') + '</td>'
+      + '<td class="r"><strong>' + b.hrs.toFixed(2) + '</strong></td>'
+      + '<td class="r">' + fmt(b.gross) + '</td>'
+      + '<td class="r">' + fmt(b.tax) + '</td>'
+      + '<td class="r"><strong>' + fmt(tot) + '</strong></td>'
+    + '</tr>'
+    + '<tr class="sub"><td colspan="9" style="padding-left:20px;color:var(--text3);">' + codeStr + '</td></tr>';
+  }).join('');
+
+  var grand = +(tG+tX).toFixed(2);
+  _rptLastRows.push(['TOTAL','', tR.toFixed(2), t15.toFixed(2), t2.toFixed(2), tH.toFixed(2),
+    tG.toFixed(2), tX.toFixed(2), grand.toFixed(2),'']);
+
+  return rptKpis(tH, tG, tX)
+    + '<div class="rpt-sec"><div class="rpt-sec-title">Expended by Employee</div>'
+    + '<div class="t-wrap"><table class="rpt-tbl">'
+    + '<thead><tr><th>Employee</th><th class="r">Periods</th><th class="r">Reg Hrs</th>'
+    + '<th class="r">OT 1.5×</th><th class="r">OT 2×</th><th class="r">Total Hrs</th>'
+    + '<th class="r">Gross Wages</th><th class="r">Employer Burden</th><th class="r">Total Cost</th></tr></thead>'
+    + '<tbody>' + rows
+    + '<tr class="grand"><td class="lbl">TOTAL</td><td></td>'
+      + '<td class="r">' + tR.toFixed(2) + '</td>'
+      + '<td class="r">' + t15.toFixed(2) + '</td>'
+      + '<td class="r">' + t2.toFixed(2) + '</td>'
+      + '<td class="r">' + tH.toFixed(2) + '</td>'
+      + '<td class="r">' + fmt(tG) + '</td>'
+      + '<td class="r">' + fmt(tX) + '</td>'
+      + '<td class="r">' + fmt(grand) + '</td></tr>'
+    + '</tbody></table></div></div>';
+}
+
+// ── (3) DETAILED BY PAY PERIOD ──
+function rptByPeriod(pers){
+  var tH=0, tG=0, tX=0, shown=0;
+  var empFilter = document.getElementById('rpt-emp').value;
+  _rptLastRows = [['Period','Dates','Code','Employee','Reg Hrs','Reg Rate','OT 1.5x Hrs','OT 2x Hrs','Total Hrs','Gross Wages','Tax Rate','Employer Burden','Total Cost']];
+  var secs = '';
+
+  pers.forEach(function(p){
+    var f = rptPeriodFigures(p);
+    // With an employee filter on, skip periods that person didn't work.
+    var worked = f.rows.filter(function(r){ return !(r.hrs === 0 && r.gross === 0); });
+    if (empFilter !== 'all' && !worked.length) return;
+    shown++;
+    tH += f.hrs; tG += f.gross; tX += f.tax;
+
+    var empRows = f.rows.filter(function(r){
+      return !(r.hrs === 0 && r.gross === 0);   // skip no-activity employees
+    }).map(function(r){
+      _rptLastRows.push([p.id, p.label, (p.code||'').toUpperCase(), r.name,
+        r.reg.toFixed(2), r.rateReg.toFixed(2), r.ot15.toFixed(2), r.ot2.toFixed(2),
+        r.hrs.toFixed(2), r.gross.toFixed(2), (f.taxRate*100).toFixed(2)+'%',
+        r.tax.toFixed(2), r.total.toFixed(2)]);
+      var col = (EMP_COL[r.emp] || {accent:'#0077b6'}).accent;
+      return '<tr>'
+        + '<td class="lbl" style="color:' + col + ';font-weight:700;">' + r.name
+          + (r.estimated ? ' <span style="font-size:9px;color:var(--orange);">EST</span>' : '') + '</td>'
+        + '<td class="r">' + r.reg.toFixed(2) + '</td>'
+        + '<td class="r" style="color:var(--text3);">$' + r.rateReg.toFixed(2) + '</td>'
+        + '<td class="r" style="color:' + (r.ot15>0?'var(--orange)':'var(--text3)') + ';">' + (r.ot15>0?r.ot15.toFixed(2):'—') + '</td>'
+        + '<td class="r" style="color:' + (r.ot2>0?'var(--red)':'var(--text3)') + ';">' + (r.ot2>0?r.ot2.toFixed(2):'—') + '</td>'
+        + '<td class="r"><strong>' + r.hrs.toFixed(2) + '</strong></td>'
+        + '<td class="r">' + fmt(r.gross) + '</td>'
+        + '<td class="r">' + fmt(r.tax) + '</td>'
+        + '<td class="r"><strong>' + fmt(r.total) + '</strong></td>'
+      + '</tr>';
+    }).join('');
+
+    secs += '<div class="rpt-sec">'
+      + '<div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;margin-bottom:9px;">'
+        + '<div class="rpt-sec-title" style="margin-bottom:0;">'
+          + p.id + ' &nbsp;·&nbsp; ' + p.label
+          + ' &nbsp;<span class="badge b' + (p.code||'320') + '">' + (p.code||'').toUpperCase() + '</span>'
+        + '</div>'
+        + '<div style="font-size:13px;font-weight:800;font-family:IBM Plex Mono,monospace;color:var(--blue);">'
+          + fmt(f.total) + '</div>'
+      + '</div>'
+      + '<div class="t-wrap"><table class="rpt-tbl">'
+      + '<thead><tr><th>Employee</th><th class="r">Reg Hrs</th><th class="r">Rate</th>'
+      + '<th class="r">OT 1.5×</th><th class="r">OT 2×</th><th class="r">Total Hrs</th>'
+      + '<th class="r">Gross Wages</th><th class="r">Employer Burden</th><th class="r">Total Cost</th></tr></thead>'
+      + '<tbody>'
+      + (empRows || '<tr><td colspan="9" style="color:var(--text3);">No hours recorded.</td></tr>')
+      + '<tr class="tot">'
+        + '<td class="lbl">Period total @ ' + (f.taxRate*100).toFixed(2) + '% burden</td>'
+        + '<td class="r"></td><td class="r"></td><td class="r"></td><td class="r"></td>'
+        + '<td class="r">' + f.hrs.toFixed(2) + '</td>'
+        + '<td class="r">' + fmt(f.gross) + '</td>'
+        + '<td class="r">' + fmt(f.tax) + '</td>'
+        + '<td class="r">' + fmt(f.total) + '</td>'
+      + '</tr>'
+      + '</tbody></table></div>'
+      + (p.note ? '<div style="font-size:11px;color:var(--text3);margin-top:7px;font-style:italic;">' + p.note + '</div>' : '')
+    + '</div>';
+  });
+
+  var grand = +(tG+tX).toFixed(2);
+  _rptLastRows.push(['GRAND TOTAL','','','','','','','', tH.toFixed(2), tG.toFixed(2),'', tX.toFixed(2), grand.toFixed(2)]);
+
+  if (!shown){
+    return rptKpis(0,0,0)
+      + '<div class="rpt-sec" style="color:var(--text3);font-size:13px;">'
+      + 'No hours recorded for this employee in any matching pay period.</div>';
+  }
+
+  return rptKpis(tH, tG, tX) + secs
+    + '<div class="rpt-sec"><div class="t-wrap"><table class="rpt-tbl"><tbody>'
+    + '<tr class="grand"><td class="lbl">GRAND TOTAL — ' + shown + ' period' + (shown===1?'':'s') + '</td>'
+      + '<td class="r">' + tH.toFixed(2) + ' hrs</td>'
+      + '<td class="r">' + fmt(tG) + '</td>'
+      + '<td class="r">' + fmt(tX) + '</td>'
+      + '<td class="r">' + fmt(grand) + '</td></tr>'
+    + '</tbody></table></div></div>';
+}
+
+function rptFooterNote(){
+  return '<div class="rpt-note">'
+    + '<strong>Figures &amp; limitations.</strong> '
+    + '“Gross Wages” is wages earned before any deduction. “Employer Burden” is the employer-side '
+    + 'payroll tax applied at the rate in effect for the period (Settings → Employer Tax Rate History); '
+    + 'it is a cost to the budget, not a deduction from the employee. '
+    + '“Total Expended” = Gross Wages + Employer Burden — the amount drawn against the service-code budget.<br>'
+    + 'All figures are computed from the Clock Log under CA overtime rules: daily hours over 8 at '
+    + '1.5×, over 12 at 2×, and weekly regular hours beyond 40 at 1.5×. Totals update as hours are '
+    + 'entered or corrected.<br>'
+    + 'Rows marked <span style="color:var(--orange);font-weight:700;">EST</span> have no clock-log '
+    + 'entries for that period; the hours stored on the pay period were valued at the regular rate '
+    + 'with no overtime applied.'
+  + '</div>';
+}
+
+function printReport(){
+  if (!document.getElementById('rpt-output').innerHTML.trim()){
+    showToast('Generate a report first.'); return;
+  }
+  window.print();
+}
+
+function exportReportCsv(){
+  if (!_rptLastRows.length){ showToast('Generate a report first.'); return; }
+  var csv = _rptLastRows.map(function(row){
+    return row.map(function(cell){
+      var s = String(cell === null || cell === undefined ? '' : cell);
+      return /[",\n]/.test(s) ? '"' + s.replace(/"/g,'""') + '"' : s;
+    }).join(',');
+  }).join('\r\n');
+  var blob = new Blob(['﻿' + csv], {type:'text/csv;charset=utf-8;'});
+  var url  = URL.createObjectURL(blob);
+  var a    = document.createElement('a');
+  a.href = url; a.download = _rptLastName + '.csv';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  showToast('CSV exported ✓');
+}
+
+// Populate the employee dropdown from the live employee roster
+function rptSyncEmpDropdown(){
+  var sel = document.getElementById('rpt-emp');
+  if (!sel) return;
+  var cur = sel.value;
+  var opts = '<option value="all">All employees</option>';
+  ALL_EMPS.forEach(function(e){
+    var emp = employees[e] || EMP_DEFS[e];
+    if (!emp) return;
+    opts += '<option value="' + e + '">' + emp.name + (emp.active ? '' : ' (ended)') + '</option>';
+  });
+  sel.innerHTML = opts;
+  if (cur) sel.value = cur;
+}
+
+// ══════════════════════════════════════
 // RENDER SETTINGS
 // ══════════════════════════════════════
 function renderSettings(){
   try {
+  rptSyncEmpDropdown();   // keep the Reports employee filter in sync with the roster
   // Employee list with rate history
   var empHtml = '';
   Object.entries(employees).forEach(function(entry) {
