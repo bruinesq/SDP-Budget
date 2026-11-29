@@ -586,8 +586,14 @@ input[type=radio]{accent-color:var(--blue);width:14px;height:14px;cursor:pointer
 <div class="panel" id="panel-settings">
   <div class="main">
     <div style="display:flex;justify-content:flex-end;margin-bottom:14px;">
-      <button class="btn btn-blue" onclick="openNewCycleModal()">🔄 Start New Cycle (12/1/26)</button>
       <button class="btn btn-ghost btn-sm" onclick="openPinSetup()" style="font-size:12px;">🔒 PIN Settings</button>
+    </div>
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-hdr">
+        <div class="card-title">Budget Cycles</div>
+        <button class="btn btn-blue btn-sm" onclick="openNewCycleModal()">🔄 Start New Cycle</button>
+      </div>
+      <div class="card-body" id="settings-cycle-list"></div>
     </div>
     <div class="g2">
       <!-- Employees -->
@@ -925,7 +931,7 @@ function _flushTsSave(p) {
     shift1:   +(p.s1||0).toFixed(4),
     shift2:   +(p.s2||0).toFixed(4),
     hrs:      +((p.s1||0)+(p.s2||0)).toFixed(4),
-    cycle_id: currentCycle
+    cycle_id: cycleIdForDate(p.date)
   };
   supaDelete('timesheet', 'date=eq.'+p.date+'&emp=eq.'+p.emp)
     .catch(function(){})
@@ -979,7 +985,13 @@ async function initDB() {
   setSyncLabel('Connecting…', false);
   try {
     const ppRows = await supaGet('pay_periods', 'cycle_id=eq.' + currentCycle + '&order=id.asc');
-    if (!ppRows || ppRows.length === 0) {
+    // A new cycle legitimately has no pay periods. Seeding on that basis would
+    // re-upsert SEED_PERIODS -- which carry cycleId '2025-26' -- straight over
+    // the previous cycle's live rows, and re-post SEED_ADJS into the new cycle.
+    // Seed only when the whole table is empty AND we are on the seed cycle.
+    var anyRows = await supaGet('pay_periods', 'select=id,cycle_id&limit=1');
+    var dbIsEmpty = !anyRows || anyRows.length === 0;
+    if (dbIsEmpty && currentCycle === SEED_CYCLE_ID) {
       // Seed
       setSyncLabel('Seeding…', false);
       const ppDbRows = SEED_PERIODS.map(periodToDb);
@@ -996,6 +1008,29 @@ async function initDB() {
       await supaSetSetting('taxRates', taxRates);
       await supaSetSetting('employees', employees);
       await supaSetSetting('cycles', cycles);
+    } else if (!ppRows || ppRows.length === 0) {
+      // Established database, but this cycle has no pay periods yet: start it
+      // clean. Pull the shared settings so rates and cycle bounds are current.
+      periods = [];
+      var sv0  = await supaGetSetting('settings');
+      var tv0  = await supaGetSetting('taxRates');
+      var ev0  = await supaGetSetting('employees');
+      var cv0  = await supaGetSetting('cycles');
+      if (sv0) settings = sv0;
+      if (tv0) taxRates = tv0;
+      if (ev0 && Object.keys(ev0).length) { employees = ev0; saveS('sdp_employees_v2', employees); }
+      if (cv0 && cv0.length)              { cycles    = cv0; saveS('sdp_cycles_v2', cycles); }
+      var adjRows0 = await supaGet('adjustments', 'cycle_id=eq.' + currentCycle + '&order=date.asc');
+      adjs = (adjRows0||[]).map(function(r){ return {id:r.id,date:r.date,code:r.code,amt:r.amt,note:r.note||''}; });
+      var tsRows0 = await supaGet('timesheet', 'cycle_id=eq.' + currentCycle + '&order=date.asc');
+      var loadedTs0 = {};
+      (tsRows0||[]).forEach(function(r){
+        if (!loadedTs0[r.date]) loadedTs0[r.date] = {};
+        loadedTs0[r.date][r.emp] = {s1: r.shift1||r.hrs||0, s2: r.shift2||0,
+                                    s1code: r.s1code||'320', s2code: r.s2code||r.s1code||'320'};
+      });
+      timesheet = loadedTs0;
+      saveAll();
     } else {
       // Load data silently into memory only - NO UI updates
       var loadedPeriods = ppRows.map(dbToPeriod);
@@ -1026,7 +1061,7 @@ async function initDB() {
       // so every device prices the same period identically.
       if (ev && Object.keys(ev).length) { employees = ev; saveS('sdp_employees_v2', employees); }
       if (cv && cv.length)              { cycles    = cv; saveS('sdp_cycles_v2', cycles); }
-      nextPpId  = periods.length  ? Math.max.apply(null, periods.map(function(p){ return parseInt(p.id.replace(/\D/g,''))||0; }))+1 : 13;
+
       nextAdjId = adjs.length     ? Math.max.apply(null, adjs.map(function(a){ return parseInt(a.id.replace(/\D/g,''))||0; }))+1 : 3;
       saveAll();
     }
@@ -1108,11 +1143,27 @@ const TAX_RATE   = 0.2064;
 
 function loadS(k,seed){try{const s=localStorage.getItem(k);return s?JSON.parse(s):JSON.parse(JSON.stringify(seed));}catch(e){return JSON.parse(JSON.stringify(seed));}}
 function saveS(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
+// `periods`/`adjs` hold ONLY the active cycle. Writing them straight to
+// localStorage would delete every other cycle's rows, so switching away and
+// back showed an empty cycle. These merge the active cycle into the full set.
+function savePeriodsLocal(){
+  var all = loadS('sdp_periods_v2', SEED_PERIODS) || [];
+  var keep = all.filter(function(p){ return (p.cycleId||SEED_CYCLE_ID) !== currentCycle; });
+  saveS('sdp_periods_v2', keep.concat(periods));
+}
+function saveAdjsLocal(){
+  var all = loadS('sdp_adjs_v2', SEED_ADJS) || [];
+  var keep = all.filter(function(a){ return (a.cycleId||SEED_CYCLE_ID) !== currentCycle; });
+  saveS('sdp_adjs_v2', keep.concat(adjs.map(function(a){
+    return Object.assign({}, a, {cycleId: a.cycleId||currentCycle});
+  })));
+}
 function saveAll(){
   // Also persist timesheet to localStorage as backup
-  saveS('sdp_ts_v2', timesheet);saveS('sdp_periods_v2',periods);saveS('sdp_adjs_v2',adjs);saveS('sdp_settings_v2',settings);saveS('sdp_ts_v2',timesheet);saveS('sdp_taxrates_v2',taxRates);}
+  saveS('sdp_ts_v2', timesheet);savePeriodsLocal();saveAdjsLocal();saveS('sdp_settings_v2',settings);saveS('sdp_ts_v2',timesheet);saveS('sdp_taxrates_v2',taxRates);}
 
 let currentCycle = '2025-26';
+const SEED_CYCLE_ID = '2025-26';   // the cycle SEED_PERIODS belong to
 let cycles       = loadS('sdp_cycles_v2',[{id:'2025-26',start:'2025-12-01',end:'2026-11-30',cats:JSON.parse(JSON.stringify(CATS_BASE))}]);
 let periods      = loadS('sdp_periods_v2', SEED_PERIODS);
 let adjs         = loadS('sdp_adjs_v2',    SEED_ADJS);
@@ -1135,7 +1186,6 @@ var recP3 = {
 let timesheet    = loadS('sdp_ts_v2',{});
 let taxRates     = loadS('sdp_taxrates_v2',[{date:'2025-12-01',rate:0.2064}]);
 let employees    = loadS('sdp_employees_v2', JSON.parse(JSON.stringify(EMP_DEFS)));
-let nextPpId     = 13;
 let nextAdjId    = 3;
 
 // Projection state
@@ -1295,14 +1345,33 @@ function calcCAOTWeekly(dailyMap, startDate, endDate) {
 // puts pp10 immediately after pp1. These give a numeric key for sorting and a
 // zero-padded label for display. The STORED id is never changed: it is the
 // Supabase primary key and is used in id=eq. lookups.
+// Pay periods restart at 1 each cycle, so the stored id carries the cycle to
+// keep it unique: '2026-27-pp1'. Legacy rows from the first cycle are bare
+// ('pp1'), which still parse. Only the digits AFTER 'pp' are the number --
+// stripping every non-digit would turn '2026-27-pp1' into 2026271.
 function ppNum(p){
   var id = (p && p.id) ? p.id : p;
-  return parseInt(String(id||'').replace(/\D/g,'')) || 0;
+  var m = String(id||'').match(/pp(\d+)\s*$/i);
+  return m ? (parseInt(m[1])||0) : 0;
+}
+function ppCycleOfId(id){
+  var m = String(id||'').match(/^(.*)-pp\d+\s*$/i);
+  return m ? m[1] : SEED_CYCLE_ID;      // bare 'ppN' belongs to the first cycle
 }
 function fmtPpId(id){
-  var n = parseInt(String(id||'').replace(/\D/g,''));
-  if (isNaN(n)) return id || '—';
+  var n = ppNum(id);
+  if (!n) return id || '—';
   return 'pp' + (n < 10 ? '0' + n : String(n));
+}
+// Next number within the ACTIVE cycle, and the full id to store for it.
+function nextCyclePpNum(){
+  var mine = periods.filter(function(p){ return (p.cycleId||SEED_CYCLE_ID) === currentCycle; });
+  return mine.reduce(function(m,p){ return Math.max(m, ppNum(p)); }, 0) + 1;
+}
+function mintPpId(){
+  var n = nextCyclePpNum();
+  // The first cycle keeps its original bare ids so nothing has to be re-keyed.
+  return (currentCycle === SEED_CYCLE_ID) ? ('pp' + n) : (currentCycle + '-pp' + n);
 }
 // Start date of a period, parsed from its 'm/d/yy - m/d/yy' label.
 function ppStartDate(p){
@@ -1337,6 +1406,19 @@ function parseIsoLocal(iso){
   return new Date(+p[0], +p[1]-1, +p[2]);
 }
 function cycleRow(){ return cycles.find(function(c){return c.id===currentCycle;}) || null; }
+// Which budget cycle OWNS a given date. A clock-log entry belongs to the cycle
+// whose window contains the date worked, not to whichever cycle happens to be
+// on screen -- otherwise starting the new cycle early would file the last of
+// November's hours against the new budget.
+function cycleIdForDate(iso){
+  var d = parseIsoLocal(toIsoDate(iso));
+  if(!d) return currentCycle;
+  for(var i=0;i<cycles.length;i++){
+    var c=cycles[i], st=parseIsoLocal(c.start), en=parseIsoLocal(c.end);
+    if(st && en && d>=st && d<=en) return c.id;
+  }
+  return currentCycle;
+}
 function cycleStartDate(){
   var c=cycleRow();
   return (c && c.start && parseIsoLocal(c.start)) || new Date(2025,11,1);
@@ -1464,6 +1546,13 @@ function renderBudget() {
   const projOver=projTotal>tb;
   // Days remaining banner
   alerts+=`<div class="alert ${daysLeft<60?'warn':'info'}"><span>${daysLeft<60?'⚠':'ℹ'}</span> ${daysLeft} days remaining in budget year (ends ${fmtDateUS(isoFromDate(cycleEndDate()))}) · ${ppCount} pay periods recorded · Avg ${fmt(burnRate)}/period</div>`;
+  // Hours logged outside the active cycle would otherwise disappear silently.
+  const orphans=orphanClockLogDays();
+  if(orphans.length){
+    const totalOrphanHrs=orphans.reduce((s,o)=>s+o.hrs,0);
+    const afterEnd=orphans.filter(o=>o.after);
+    alerts+=`<div class="alert warn"><span>⚠</span> <strong>${totalOrphanHrs.toFixed(1)} hrs on ${orphans.length} day${orphans.length===1?'':'s'} fall outside this cycle</strong> (${fmtDateUS(orphans[0].iso)}${orphans.length>1?' – '+fmtDateUS(orphans[orphans.length-1].iso):''}). They are saved in the Clock Log but belong to no pay period, so they are excluded from every figure on this page and from all reports.${afterEnd.length?' Start the next cycle to bring them in.':''}</div>`;
+  }
   // Projection warning
   if(projOver) alerts+=`<div class="alert danger"><span>⚠</span> At current burn rate, projected total ${fmt(projTotal)} exceeds budget ${fmt(tb)} by ${fmt(projTotal-tb)}.</div>`;
   Object.keys(cats).forEach(code=>{
@@ -1844,6 +1933,22 @@ function renderClockLog() {
 
 
   // OT warning
+  // If the week on screen belongs to a different budget cycle, say so before
+  // hours get typed into it. Entries still file themselves by date, but the
+  // figures for those days show up under the cycle that owns them.
+  var otherCycles = {};
+  for (var wi = 0; wi < 7; wi++) {
+    var wd = new Date(base.getFullYear(), base.getMonth(), base.getDate() + wi);
+    var owner = cycleIdForDate(isoFromDate(wd));
+    if (owner !== currentCycle) otherCycles[owner] = true;
+  }
+  var otherList = Object.keys(otherCycles);
+  if (otherList.length) {
+    warnings.unshift('Part of this week belongs to cycle ' + otherList.join(' / ')
+      + ', not the active ' + currentCycle
+      + '. Hours entered for those days are filed to the cycle that owns the date — switch cycles in Settings to see them counted.');
+  }
+
   var warnEl = document.getElementById('cl-ot-warning');
   if (warnEl) {
     warnEl.style.display = warnings.length ? 'block' : 'none';
@@ -2302,12 +2407,65 @@ function calcEmpPeriodOT(p, emp) {
             gross:+(storedHrs*rate.reg).toFixed(2), estimated:true};
   }
 
-  // Week-by-week CA OT
-  var ot    = calcCAOTWeekly(dailyMap, startD, endD);
-  var gross = +(ot.reg*rate.reg + ot.ot15*rate.ot + ot.ot2*rate.ot2).toFixed(2);
-  return {reg:ot.reg, ot15:ot.ot15, ot2:ot.ot2,
-          total:+(ot.reg+ot.ot15+ot.ot2).toFixed(2),
+  // Overtime is determined across the FULL workweek, then each day's hours are
+  // charged to whichever pay period that date falls in. A workweek that
+  // straddles a period or budget-cycle boundary is still measured as one week.
+  var split = empDailyOt(emp, isoFromDate(startD), isoFromDate(endD));
+  var reg=0, ot15=0, ot2=0;
+  var dd = new Date(startD.getTime());
+  while (dd <= endD) {
+    var k = isoFromDate(dd);
+    if (split[k]) { reg += split[k].reg; ot15 += split[k].ot15; ot2 += split[k].ot2; }
+    dd.setDate(dd.getDate() + 1);
+  }
+  reg=+reg.toFixed(4); ot15=+ot15.toFixed(4); ot2=+ot2.toFixed(4);
+  var gross = +(reg*rate.reg + ot15*rate.ot + ot2*rate.ot2).toFixed(2);
+  return {reg:reg, ot15:ot15, ot2:ot2,
+          total:+(reg+ot15+ot2).toFixed(2),
           gross:gross, estimated:false};
+}
+
+// Per-day CA overtime classification, computed over whole Sun-Sat workweeks.
+//
+// California measures overtime by the workweek, so the 40-hour threshold must
+// see every day of the week even when the week crosses a pay-period or budget
+// -cycle boundary (e.g. Sun 11/29 and Mon 11/30 belong to the old budget year,
+// but still count toward that week's 40 hours). Hours beyond 40 straight-time
+// are attributed to the DAY they were actually worked, so the cost lands in
+// the budget cycle that owns that date.
+//
+// Returns { 'YYYY-MM-DD': {reg, ot15, ot2, hrs} } for every worked day in the
+// whole weeks spanning [fromIso, toIso].
+function empDailyOt(emp, fromIso, toIso){
+  var from = parseIsoLocal(fromIso), to = parseIsoLocal(toIso);
+  if (!from || !to) return {};
+  // Widen to the Sunday before and the Saturday after.
+  var cur = new Date(from.getFullYear(), from.getMonth(), from.getDate() - from.getDay());
+  var last = new Date(to.getFullYear(), to.getMonth(), to.getDate() + (6 - to.getDay()));
+  var out = {};
+  while (cur <= last) {
+    var cumReg = 0;                      // straight-time accrued this workweek
+    for (var i = 0; i < 7; i++) {
+      var iso = isoFromDate(cur);
+      var e   = timesheet[iso] && timesheet[iso][emp];
+      var h   = e ? +(((e.s1||0) + (e.s2||0)).toFixed(4)) : 0;
+      if (h > 0) {
+        var dReg  = Math.min(h, 8);                    // daily: first 8 straight
+        var dOt15 = Math.max(0, Math.min(h, 12) - 8);  // 8-12 at 1.5x
+        var dOt2  = Math.max(0, h - 12);               // past 12 at 2x
+        // Weekly: only straight-time hours count toward 40. Once the week's
+        // straight time reaches 40, further straight hours become 1.5x.
+        var room      = Math.max(0, 40 - cumReg);
+        var regKept   = Math.min(dReg, room);
+        var regBumped = +(dReg - regKept).toFixed(4);
+        cumReg += regKept;
+        out[iso] = {reg:+regKept.toFixed(4), ot15:+(dOt15 + regBumped).toFixed(4),
+                    ot2:+dOt2.toFixed(4), hrs:h};
+      }
+      cur.setDate(cur.getDate() + 1);
+    }
+  }
+  return out;
 }
 
 function getPeriodActiveEmps(p) {
@@ -2362,6 +2520,25 @@ function periodLabelForDate(d) {
   return f(startD) + ' - ' + f(endD);
 }
 
+// Clock Log days with hours that fall OUTSIDE the active cycle's window. Those
+// hours are stored, but no pay period can be created for them, so they are
+// invisible in Budget, Pay Periods and every report until the cycle covering
+// them is started. Worth saying out loud rather than letting them vanish.
+function orphanClockLogDays(){
+  var st=cycleStartDate(), en=cycleEndDate(), out=[];
+  Object.keys(timesheet||{}).forEach(function(iso){
+    var day=timesheet[iso]; if(!day) return;
+    var hrs=ALL_EMPS.reduce(function(sum,e){
+      var x=day[e]; return sum + (x ? ((x.s1||0)+(x.s2||0)) : 0);
+    },0);
+    if(hrs<=0) return;
+    var d=parseIsoLocal(iso);
+    if(!d) return;
+    if(d<st || d>en) out.push({iso:iso, hrs:hrs, after:d>en});
+  });
+  return out.sort(function(a,b){ return a.iso.localeCompare(b.iso); });
+}
+
 function ensurePeriodsForClockLog() {
   // The pay-period list is supposed to be grounded in the Clock Log, not in
   // someone remembering to click "+ Add Manually" every two weeks. This
@@ -2404,7 +2581,7 @@ function ensurePeriodsForClockLog() {
   Object.keys(neededLabels).forEach(function(label) {
     if (existingLabels[label]) return;
     var newPp = {
-      id: 'pp' + (nextPpId++), label: label, code: lastCode, gross: 0, tax: 0,
+      id: mintPpId(), label: label, code: lastCode, gross: 0, tax: 0,
       locked: false, reconciled: false, note: 'Auto-created from Clock Log',
       cycleId: currentCycle, hrs: (function(){ var h={}; ALL_EMPS.forEach(function(k){h[k]=0;}); return h; })()
     };
@@ -2412,7 +2589,7 @@ function ensurePeriodsForClockLog() {
     bgAddPeriod(newPp);
     added = true;
   });
-  if (added) saveS('sdp_periods_v2', periods);
+  if (added) savePeriodsLocal();
   return added;
 }
 
@@ -2653,7 +2830,7 @@ function catSpentReconciled(code) {
 function acceptDisc(code, diff) {
   var newAdj = {id:'adj'+(nextAdjId++),date:todayStr(),code:code,amt:+diff.toFixed(2),
     note:'Reconciliation adjustment',cycleId:currentCycle};
-  adjs.push(newAdj); saveS('sdp_adjs_v2',adjs); bgAddAdj(newAdj);
+  adjs.push(newAdj); saveAdjsLocal(); bgAddAdj(newAdj);
   showToast('Adjustment logged: '+(diff>0?'+':'')+fmt(diff)+' to Code '+code+' ✓');
   renderRecStep2();
 }
@@ -2727,7 +2904,7 @@ function finalizeRec(totalTax) {
   });
   if (recP3.cumTax310!==null) { saveS('sdp_rec_ctx310',recP3.cumTax310); recP3.lastCumTax310=recP3.cumTax310; }
   if (recP3.cumTax320!==null) { saveS('sdp_rec_ctx320',recP3.cumTax320); recP3.lastCumTax320=recP3.cumTax320; }
-  saveS('sdp_periods_v2', periods);
+  savePeriodsLocal();
   if (syncReady) {
     supaDelete('pay_periods','id=eq.'+p.id)
       .then(function(){return supaPost('pay_periods',periodToDb(p));})
@@ -3369,8 +3546,58 @@ function rptSyncEmpDropdown(){
 // ══════════════════════════════════════
 // RENDER SETTINGS
 // ══════════════════════════════════════
+function renderCycleCards(){
+  var el=document.getElementById('settings-cycle-list');
+  if(!el) return;
+  var ordered=cycles.slice().sort(function(a,b){ return String(b.start||'').localeCompare(String(a.start||'')); });
+  el.innerHTML = ordered.map(function(c){
+    var isActive = (c.id===currentCycle);
+    var sum      = cycleSummary(c);
+    var pct      = sum.budget>0 ? Math.min(100, sum.spent/sum.budget*100) : 0;
+    var started  = parseIsoLocal(c.start) <= TODAY;
+    var ended    = parseIsoLocal(c.end)   <  TODAY;
+    var status   = isActive ? 'ACTIVE' : (!started ? 'UPCOMING' : ended ? 'CLOSED' : 'INACTIVE');
+    var statusCol= isActive ? 'var(--blue)' : (!started ? 'var(--orange)' : 'var(--text3)');
+
+    var codeBits = Object.keys(sum.per).sort().map(function(code){
+      var v=sum.per[code];
+      return '<div style="display:flex;justify-content:space-between;gap:10px;padding:3px 0;font-size:11.5px;font-family:IBM Plex Mono,monospace;">'
+        + '<span><span class="badge b'+code+'" style="font-size:9px;">'+code.toUpperCase()+'</span></span>'
+        + '<span style="flex:1;color:var(--text3);">'+v.label+'</span>'
+        + '<span>'+fmt(v.spent)+' / '+fmt(v.budget)+'</span>'
+      + '</div>';
+    }).join('');
+
+    return '<div style="padding:14px 0;border-bottom:1px solid rgba(221,227,236,.5);">'
+      + '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">'
+        + '<div style="width:9px;height:9px;border-radius:50%;background:'+(isActive?'var(--blue)':'var(--gray-bdr)')+';"></div>'
+        + '<div style="flex:1;min-width:150px;">'
+          + '<div style="font-size:14px;font-weight:800;">'+c.id+'</div>'
+          + '<div style="font-size:11px;color:var(--text3);font-family:IBM Plex Mono,monospace;">'
+            + fmtDateUS(c.start)+' – '+fmtDateUS(c.end)+' · '+sum.periods+' pay period'+(sum.periods===1?'':'s')+'</div>'
+        + '</div>'
+        + '<div style="font-size:10px;font-weight:800;letter-spacing:.06em;color:'+statusCol+';">'+status+'</div>'
+        + (isActive
+            ? '<span class="rec-badge">✓ Viewing</span>'
+            : '<button class="btn btn-ghost btn-sm" onclick="setCycle(\''+c.id+'\')">Switch to this cycle</button>')
+      + '</div>'
+      + '<div style="margin-left:19px;">'
+        + '<div style="display:flex;justify-content:space-between;font-size:12px;font-family:IBM Plex Mono,monospace;margin-bottom:4px;">'
+          + '<span style="color:var(--text3);">Spent '+fmt(sum.spent)+' of '+fmt(sum.budget)+'</span>'
+          + '<span style="font-weight:700;color:'+(sum.remaining<0?'var(--red)':'var(--green,#16a34a)')+';">'+fmt(sum.remaining)+' left</span>'
+        + '</div>'
+        + '<div style="background:#e4eaf2;border-radius:100px;height:7px;overflow:hidden;margin-bottom:8px;">'
+          + '<div style="width:'+pct.toFixed(1)+'%;height:100%;border-radius:100px;background:'+(pct>90?'var(--red)':'var(--blue)')+';"></div>'
+        + '</div>'
+        + codeBits
+      + '</div>'
+    + '</div>';
+  }).join('');
+}
+
 function renderSettings(){
   try {
+  renderCycleCards();
   // Employee list with rate history
   var empHtml = '';
   Object.entries(employees).forEach(function(entry) {
@@ -3834,7 +4061,7 @@ function kpConfirm() {
   if (kpMode === 'adj') {
     var note   = (_kpEl('kp-desc') && _kpEl('kp-desc').value) ? _kpEl('kp-desc').value.trim() : '';
     var newAdj = { id: 'adj' + (nextAdjId++), date: kpDate, code: kpCode, amt: +(val * kpSign).toFixed(2), note: note, cycleId: currentCycle };
-    adjs.push(newAdj); saveS('sdp_adjs_v2', adjs); bgAddAdj(newAdj);
+    adjs.push(newAdj); saveAdjsLocal(); bgAddAdj(newAdj);
     closeKp(); renderBudget(); showToast('Adjustment added ✓');
 
   } else if (kpMode === 'nsfee') {
@@ -4049,13 +4276,21 @@ function saveNewCycle(){
     const val=parseFloat(document.getElementById('cyc-bud-'+code)?.value)||0;
     newCats[code]={...cats[code],origBudget:val};
   });
+  if(cycles.some(function(c){return c.id===yearLabel;})){
+    showToast('Cycle '+yearLabel+' already exists.'); return;
+  }
+  // Keep the cycle being left intact before the active one changes.
+  savePeriodsLocal(); saveAdjsLocal();
   cycles.push({id:yearLabel,start,end,cats:newCats,notes});
   bgSaveCycles();
   currentCycle=yearLabel;
-  document.getElementById('cycle-btn').textContent=yearLabel+' ▾';
+  // A brand-new cycle starts empty: no pay periods, no adjustments carried over.
+  periods=[]; adjs=[]; selectedPpId=null;
+  savePeriodsLocal(); saveAdjsLocal();
+  var cb=document.getElementById('cycle-btn'); if(cb) cb.textContent=yearLabel+' ▾';
   closeModal('cycle-modal');
   renderCycleMenu();
-  renderBudget();
+  switchTab(currentTab);
   showToast('New cycle '+yearLabel+' created ✓');
 }
 
@@ -4063,13 +4298,84 @@ function renderCycleMenu(){
   document.getElementById('cycle-list').innerHTML=cycles.map(c=>`
     <div class="dots-item" onclick="setCycle('${c.id}')" style="${c.id===currentCycle?'background:rgba(0,119,182,.08);color:var(--blue);':''}">${c.id} · ${fmtDateUS(c.start)}</div>`).join('');
 }
-function setCycle(id){
+async function setCycle(id){
+  if(!id || id===currentCycle){ var mm=document.getElementById('cycle-menu'); if(mm) mm.style.display='none'; return; }
+  // Flush the cycle being left before switching, so nothing in flight is lost.
+  savePeriodsLocal(); saveAdjsLocal(); saveS('sdp_ts_v2', timesheet);
+
   currentCycle=id;
-  periods=loadS('sdp_periods_v2',SEED_PERIODS).filter(p=>(p.cycleId||'2025-26')===id);
-  adjs=loadS('sdp_adjs_v2',SEED_ADJS).filter(a=>(a.cycleId||'2025-26')===id);
-  document.getElementById('cycle-btn').textContent=id+' ▾';
-  document.getElementById('cycle-menu').style.display='none';
+  // Local copies first, so the tab repaints immediately even when offline.
+  periods=loadS('sdp_periods_v2',SEED_PERIODS).filter(p=>(p.cycleId||SEED_CYCLE_ID)===id);
+  adjs   =loadS('sdp_adjs_v2',SEED_ADJS).filter(a=>(a.cycleId||SEED_CYCLE_ID)===id);
+  var btn=document.getElementById('cycle-btn'); if(btn) btn.textContent=id+' ▾';
+  var menu=document.getElementById('cycle-menu'); if(menu) menu.style.display='none';
+  selectedPpId=null;
   switchTab(currentTab);
+
+  // Then refresh that cycle from the database, which is authoritative.
+  if(syncReady){
+    try{
+      var pp  = await supaGet('pay_periods','cycle_id=eq.'+id+'&order=id.asc');
+      var ad  = await supaGet('adjustments','cycle_id=eq.'+id+'&order=date.asc');
+      var ts  = await supaGet('timesheet','cycle_id=eq.'+id+'&order=date.asc');
+      periods = (pp||[]).map(dbToPeriod);
+      adjs    = (ad||[]).map(function(r){ return {id:r.id,date:r.date,code:r.code,amt:r.amt,note:r.note||''}; });
+      var t={}; (ts||[]).forEach(function(r){
+        if(!t[r.date]) t[r.date]={};
+        t[r.date][r.emp]={s1:r.shift1||r.hrs||0, s2:r.shift2||0,
+                          s1code:r.s1code||'320', s2code:r.s2code||r.s1code||'320'};
+      });
+      timesheet=t;
+      savePeriodsLocal(); saveAdjsLocal(); saveS('sdp_ts_v2',timesheet);
+      switchTab(currentTab);
+      showToast('Switched to '+id+' ✓');
+    }catch(e){
+      console.warn('Cycle load failed, using local copy:', e && e.message);
+      showToast('Switched to '+id+' (offline copy)');
+    }
+  } else {
+    showToast('Switched to '+id);
+  }
+  renderCycleMenu();
+}
+
+// Budget / spend for ANY cycle, active or not, without switching to it.
+function cycleSummary(cyc){
+  var allP = loadS('sdp_periods_v2', SEED_PERIODS) || [];
+  var allA = loadS('sdp_adjs_v2',    SEED_ADJS)    || [];
+  var mine = (cyc.id===currentCycle) ? periods
+           : allP.filter(function(p){ return (p.cycleId||SEED_CYCLE_ID)===cyc.id; });
+  var myAdj= (cyc.id===currentCycle) ? adjs.map(function(a){return Object.assign({cycleId:cyc.id},a);})
+           : allA.filter(function(a){ return (a.cycleId||SEED_CYCLE_ID)===cyc.id; });
+  var cats = cyc.cats || CATS_BASE;
+  var per  = {};
+  Object.keys(cats).forEach(function(c){
+    var bud = (cats[c].origBudget||0);
+    myAdj.forEach(function(a){ if(a.code===c) bud += (a.amt||0); });
+    per[c] = {budget:+bud.toFixed(2), spent:0, label:cats[c].label};
+  });
+  mine.forEach(function(p){
+    var c=p.code||'320';
+    if(!per[c]) per[c]={budget:0,spent:0,label:(cats[c]&&cats[c].label)||c.toUpperCase()};
+    // Locked periods keep their stored figures, matching periodCost().
+    per[c].spent += p.locked ? ((p.gross||0)+(p.tax||0))
+                             : (cyc.id===currentCycle ? calcPeriodLive(p).total : ((p.gross||0)+(p.tax||0)));
+  });
+  // NextStep accrues monthly from the cycle start, capped at today.
+  var st=parseIsoLocal(cyc.start), en=parseIsoLocal(cyc.end), upto=(TODAY<en?TODAY:en);
+  var months=0;
+  if(st && en && upto>=st){
+    var span=(en.getFullYear()-st.getFullYear())*12+(en.getMonth()-st.getMonth())+1;
+    months=Math.max(0,Math.min((upto.getFullYear()-st.getFullYear())*12+(upto.getMonth()-st.getMonth())+1, span));
+  }
+  if(per['331']) per['331'].spent += months*(settings.nsFee||0);
+  var budget=0, spent=0;
+  Object.keys(per).forEach(function(c){
+    per[c].spent=+per[c].spent.toFixed(2);
+    budget+=per[c].budget; spent+=per[c].spent;
+  });
+  return {per:per, budget:+budget.toFixed(2), spent:+spent.toFixed(2),
+          remaining:+(budget-spent).toFixed(2), periods:mine.length, nsMonths:months};
 }
 
 // Pay period
@@ -4100,13 +4406,13 @@ function setPpCode(c){
 function savePeriod(){
   const label=document.getElementById('pp-label').value.trim();
   if(!label){showToast('Please enter a period label.');return;}
-  const newPp={id:'pp'+(nextPpId++),label,code:_ppCode,
+  const newPp={id:mintPpId(),label,code:_ppCode,
     gross:+(window._ppGross||0).toFixed(2),tax:+(window._ppTax||0).toFixed(2),
     locked:false,note:document.getElementById('pp-note').value.trim(),
     reconciled:false,cycleId:currentCycle,
     hrs:Object.assign((function(){ var h={}; ALL_EMPS.forEach(function(k){h[k]=0;}); return h; })(),window._ppHrs||{})};
   periods.push(newPp);
-  saveS('sdp_periods_v2',periods);
+  savePeriodsLocal();
   bgAddPeriod(newPp);
   closeModal('pp-modal');
   renderPeriods();
@@ -4116,7 +4422,7 @@ function savePeriod(){
 function deletePeriod(id){
   if(!confirm('Delete this pay period?'))return;
   periods=periods.filter(p=>p.id!==id);
-  saveS('sdp_periods_v2',periods);
+  savePeriodsLocal();
   bgDeletePeriod(id);
   renderPeriods();
   showToast('Deleted.');
@@ -4124,7 +4430,7 @@ function deletePeriod(id){
 function deleteAdj(id){
   if(!confirm('Delete this adjustment?'))return;
   adjs=adjs.filter(a=>a.id!==id);
-  saveS('sdp_adjs_v2',adjs);
+  saveAdjsLocal();
   bgDeleteAdj(id);
   renderBudget();
   showToast('Adjustment deleted.');
@@ -4201,7 +4507,7 @@ renderCycleMenu();
     periods.sort(function(a,b){ 
       return parseInt(a.id.replace(/\D/g,'')) - parseInt(b.id.replace(/\D/g,'')); 
     });
-    saveS('sdp_periods_v2', periods);
+    savePeriodsLocal();
     }
 })();
 
