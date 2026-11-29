@@ -202,8 +202,10 @@ tbody tr.selected td{background:rgba(0,119,182,.08)!important;}
 .rpt-hdr{padding:16px 20px;background:var(--blue);color:#fff;}
 @media print{
   body *{visibility:hidden;}
-  #report-card,#report-card *{visibility:visible;}
-  #report-card{position:absolute;left:0;top:0;width:100%;box-shadow:none;border:none;}
+  #panel-reports,#panel-reports *{visibility:visible;}
+  #panel-reports{position:absolute;left:0;top:0;width:100%;}
+  #panel-reports .main{padding:0!important;max-width:none!important;}
+  #report-card{box-shadow:none;border:none;}
   #report-card .card-body,#report-card .card-hdr{display:none!important;}
   .rpt-hdr{background:#003c6e!important;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
   .rpt-tbl{font-size:10px;}
@@ -361,6 +363,7 @@ input[type=radio]{accent-color:var(--blue);width:14px;height:14px;cursor:pointer
   <div class="tab"        id="tab-timesheet" onclick="switchTab('timesheet')">Timesheet</div>
   <div class="tab"        id="tab-projection"onclick="switchTab('projection')">Projection</div>
   <div class="tab"        id="tab-reconcile" onclick="switchTab('reconcile')">Reconcile</div>
+  <div class="tab"        id="tab-reports"   onclick="switchTab('reports')">Reports</div>
   <div class="tab"        id="tab-settings"  onclick="switchTab('settings')">Settings</div>
 </div>
 
@@ -493,11 +496,10 @@ input[type=radio]{accent-color:var(--blue);width:14px;height:14px;cursor:pointer
       <div class="card">
         <div class="card-hdr"><div class="card-title">Projection Inputs</div><div style="font-size:10px;color:var(--text3);font-family:'IBM Plex Mono',monospace;">Tap values to adjust</div></div>
         <div class="card-body">
-          <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:var(--text3);margin-bottom:10px;">Average Daily Hours per Employee</div>
+          <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:var(--text3);margin-bottom:4px;">Weekly Hours per Employee</div>
+          <div style="font-size:11px;color:var(--text3);margin-bottom:10px;line-height:1.45;">Enter each person's weekly schedule. A part-timer at 10 hrs over 2 days is <strong>16 reg + 4 OT</strong>. OT is priced at 1.5×; double time is not projected.</div>
           <div id="proj-emp-inputs"></div>
           <div style="height:1px;background:var(--gray-bdr);margin:14px 0;"></div>
-          <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:var(--text3);margin-bottom:10px;">Days per Week</div>
-          <div style="display:flex;gap:6px;margin-bottom:16px;" id="days-pills-wrap"></div>
           <div style="height:1px;background:var(--gray-bdr);margin-bottom:14px;"></div>
           <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:var(--text3);margin-bottom:10px;">Future Code Split (Wages Only)</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;" id="split-pills-wrap"></div>
@@ -606,62 +608,67 @@ input[type=radio]{accent-color:var(--blue);width:14px;height:14px;cursor:pointer
       </div>
     </div>
 
-    <!-- ═══ REPORTS ═══ -->
-    <div class="card" id="report-card" style="margin-top:16px;">
-      <div class="card-hdr">
-        <div class="card-title">📊 Reports</div>
-        <div style="display:flex;gap:6px;">
-          <button class="btn btn-ghost btn-sm" onclick="printReport()" id="rpt-print-btn" style="display:none;">🖨 Print / PDF</button>
-          <button class="btn btn-ghost btn-sm" onclick="exportReportCsv()" id="rpt-csv-btn" style="display:none;">⬇ CSV</button>
-        </div>
-      </div>
-      <div class="card-body">
-        <!-- Report type selector -->
-        <div style="margin-bottom:14px;">
-          <div class="modal-lbl" style="margin-bottom:7px;">Report Type</div>
-          <div style="display:flex;flex-wrap:wrap;gap:7px;" id="rpt-type-pills">
-            <div class="rpt-pill active" data-rtype="code"   onclick="setRptType('code')">By Service Code</div>
-            <div class="rpt-pill"        data-rtype="emp"    onclick="setRptType('emp')">By Employee</div>
-            <div class="rpt-pill"        data-rtype="detail" onclick="setRptType('detail')">Detailed by Pay Period</div>
-          </div>
-        </div>
+  </div>
+</div>
 
-        <!-- Filters -->
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px;">
-          <div>
-            <div class="modal-lbl" style="margin-bottom:5px;">From (period start)</div>
-            <input class="modal-input" type="date" id="rpt-from">
-          </div>
-          <div>
-            <div class="modal-lbl" style="margin-bottom:5px;">To (period end)</div>
-            <input class="modal-input" type="date" id="rpt-to">
-          </div>
-          <div>
-            <div class="modal-lbl" style="margin-bottom:5px;">Service Code</div>
-            <select class="modal-input" id="rpt-code">
-              <option value="all">All codes</option>
-              <option value="310">310 — Respite</option>
-              <option value="320">320 — Community Living</option>
-              <option value="331">331 — NextStep</option>
-              <option value="ite">ITE — Training &amp; Ed</option>
-            </select>
-          </div>
-          <div>
-            <div class="modal-lbl" style="margin-bottom:5px;">Employee</div>
-            <select class="modal-input" id="rpt-emp"><option value="all">All employees</option></select>
-          </div>
-        </div>
-
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-          <button class="btn btn-blue" onclick="runReport()">Generate Report</button>
-          <button class="btn btn-ghost btn-sm" onclick="rptPreset('cycle')">Full Cycle</button>
-          <button class="btn btn-ghost btn-sm" onclick="rptPreset('ytd')">Year to Date</button>
-          <button class="btn btn-ghost btn-sm" onclick="rptPreset('q')">Last 90 Days</button>
-          <button class="btn btn-ghost btn-sm" onclick="rptReset()">Clear</button>
-        </div>
+<div class="panel" id="panel-reports">
+  <div class="main">
+  <!-- ═══ REPORTS ═══ -->
+  <div class="card" id="report-card" style="margin-top:16px;">
+    <div class="card-hdr">
+      <div class="card-title">📊 Reports</div>
+      <div style="display:flex;gap:6px;">
+        <button class="btn btn-ghost btn-sm" onclick="printReport()" id="rpt-print-btn" style="display:none;">🖨 Print / PDF</button>
+        <button class="btn btn-ghost btn-sm" onclick="exportReportCsv()" id="rpt-csv-btn" style="display:none;">⬇ CSV</button>
       </div>
-      <div id="rpt-output"></div>
     </div>
+    <div class="card-body">
+      <!-- Report type selector -->
+      <div style="margin-bottom:14px;">
+        <div class="modal-lbl" style="margin-bottom:7px;">Report Type</div>
+        <div style="display:flex;flex-wrap:wrap;gap:7px;" id="rpt-type-pills">
+          <div class="rpt-pill active" data-rtype="code"   onclick="setRptType('code')">By Service Code</div>
+          <div class="rpt-pill"        data-rtype="emp"    onclick="setRptType('emp')">By Employee</div>
+          <div class="rpt-pill"        data-rtype="detail" onclick="setRptType('detail')">Detailed by Pay Period</div>
+        </div>
+      </div>
+
+      <!-- Filters -->
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px;">
+        <div>
+          <div class="modal-lbl" style="margin-bottom:5px;">From (period start)</div>
+          <input class="modal-input" type="date" id="rpt-from">
+        </div>
+        <div>
+          <div class="modal-lbl" style="margin-bottom:5px;">To (period end)</div>
+          <input class="modal-input" type="date" id="rpt-to">
+        </div>
+        <div>
+          <div class="modal-lbl" style="margin-bottom:5px;">Service Code</div>
+          <select class="modal-input" id="rpt-code">
+            <option value="all">All codes</option>
+            <option value="310">310 — Respite</option>
+            <option value="320">320 — Community Living</option>
+            <option value="331">331 — NextStep</option>
+            <option value="ite">ITE — Training &amp; Ed</option>
+          </select>
+        </div>
+        <div>
+          <div class="modal-lbl" style="margin-bottom:5px;">Employee</div>
+          <select class="modal-input" id="rpt-emp"><option value="all">All employees</option></select>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+        <button class="btn btn-blue" onclick="runReport()">Generate Report</button>
+        <button class="btn btn-ghost btn-sm" onclick="rptPreset('cycle')">Full Cycle</button>
+        <button class="btn btn-ghost btn-sm" onclick="rptPreset('ytd')">Year to Date</button>
+        <button class="btn btn-ghost btn-sm" onclick="rptPreset('q')">Last 90 Days</button>
+        <button class="btn btn-ghost btn-sm" onclick="rptReset()">Clear</button>
+      </div>
+    </div>
+    <div id="rpt-output"></div>
+  </div>
   </div>
 </div>
 
@@ -1072,6 +1079,8 @@ const ALL_EMPS    = ['cor','mav','raf','nic','rey'];
 // STATE
 // ══════════════════════════════════════
 const TODAY      = new Date();
+// Cycle bounds come from the active cycle row (see cycleEndDate()); this
+// constant is only a fallback for the very first load before cycles exist.
 const BUDGET_END = new Date(2026,10,30);
 const TAX_RATE   = 0.2064;
 
@@ -1108,11 +1117,19 @@ let nextPpId     = 13;
 let nextAdjId    = 3;
 
 // Projection state
-let projInputs = { cor:8, mav:8, raf:4, rey:4, daysPerWeek:5, splitPct310:0,
-  corAdjRate:null, corAdjDate:null, corUseAdj:false,
-  mavAdjRate:null, mavAdjDate:null, mavUseAdj:false,
-  rafAdjRate:null, rafAdjDate:null, rafUseAdj:false,
-  reyAdjRate:null, reyAdjDate:null, reyUseAdj:false };
+// Projection inputs are entered per employee as WEEKLY hours, split into
+// straight time and overtime. Weekly entry is what makes a part-time pattern
+// expressible: 10 hrs x 2 days is simply 16 reg + 4 OT, and it no longer has
+// to share a single days-per-week setting with everyone else.
+let projInputs = { splitPct310:0,
+  corReg:40, corOt:0, corAdjRate:null, corAdjDate:null, corUseAdj:false,
+  mavReg:40, mavOt:0, mavAdjRate:null, mavAdjDate:null, mavUseAdj:false,
+  rafReg:20, rafOt:0, rafAdjRate:null, rafAdjDate:null, rafUseAdj:false,
+  reyReg:20, reyOt:0, reyAdjRate:null, reyAdjDate:null, reyUseAdj:false };
+const PROJ_REG_CAP = 40;   // CA: straight time tops out at 40 hrs in a week
+// Any employee added later starts at full time until it is edited.
+function projReg(e){ var v=projInputs[e+'Reg']; return v===undefined?40:(+v||0); }
+function projOt(e){  var v=projInputs[e+'Ot'];  return v===undefined?0 :(+v||0); }
 
 // Reconcile state
 
@@ -1222,9 +1239,70 @@ function calcCAOTWeekly(dailyMap, startDate, endDate) {
 }
 
 // Budget calcs
+// Pay-period ids are text ('pp1'), so anything that sorts them as strings
+// puts pp10 immediately after pp1. These give a numeric key for sorting and a
+// zero-padded label for display. The STORED id is never changed: it is the
+// Supabase primary key and is used in id=eq. lookups.
+function ppNum(p){
+  var id = (p && p.id) ? p.id : p;
+  return parseInt(String(id||'').replace(/\D/g,'')) || 0;
+}
+function fmtPpId(id){
+  var n = parseInt(String(id||'').replace(/\D/g,''));
+  if (isNaN(n)) return id || '—';
+  return 'pp' + (n < 10 ? '0' + n : String(n));
+}
+// Start date of a period, parsed from its 'm/d/yy - m/d/yy' label.
+function ppStartDate(p){
+  var m = (p && p.label) ? p.label.match(/(\d+)\/(\d+)\/(\d+)/) : null;
+  if (!m) return null;
+  var yr = parseInt(m[3]); if (yr < 100) yr += 2000;
+  return new Date(yr, parseInt(m[1])-1, parseInt(m[2]));
+}
+// Newest first, by the period's NUMBER (pp13 ... pp01). Pay periods are
+// numbered in the order they are created, so this is chronological in normal
+// use, and unlike date ordering it never interleaves two codes that cover the
+// same dates (seed pp1/pp2 are code 310 and pp3/pp4 are code 320 across the
+// same two windows, which by date would read pp02, pp03). Date is the
+// tiebreak only if two periods somehow share a number.
+function ppSortDesc(a,b){
+  var d = ppNum(b) - ppNum(a);
+  if (d !== 0) return d;
+  var da = ppStartDate(a), db = ppStartDate(b);
+  if (da && db) return db - da;
+  return 0;
+}
 function cycleCats(){
   const cyc=cycles.find(c=>c.id===currentCycle);
   return cyc?cyc.cats:CATS_BASE;
+}
+// Parse 'YYYY-MM-DD' in LOCAL time. new Date('2025-12-01') parses as UTC,
+// which lands on Nov 30 west of Greenwich and throws month maths off by one.
+function parseIsoLocal(iso){
+  if(!iso) return null;
+  var p=String(iso).split('-');
+  if(p.length<3) return null;
+  return new Date(+p[0], +p[1]-1, +p[2]);
+}
+function cycleRow(){ return cycles.find(function(c){return c.id===currentCycle;}) || null; }
+function cycleStartDate(){
+  var c=cycleRow();
+  return (c && c.start && parseIsoLocal(c.start)) || new Date(2025,11,1);
+}
+function cycleEndDate(){
+  var c=cycleRow();
+  return (c && c.end && parseIsoLocal(c.end)) || new Date(2026,10,30);
+}
+// Whole calendar months from cycle start through `upto`, inclusive, capped at
+// the cycle's own length so a stale clock can never over-count.
+function cycleMonthsThrough(upto){
+  var st=cycleStartDate(), en=cycleEndDate();
+  if(!upto) upto=TODAY;
+  if(upto>en) upto=en;
+  if(upto<st) return 0;
+  var span=(en.getFullYear()-st.getFullYear())*12+(en.getMonth()-st.getMonth())+1;
+  var m=(upto.getFullYear()-st.getFullYear())*12+(upto.getMonth()-st.getMonth())+1;
+  return Math.max(0, Math.min(m, span));
 }
 function catBudget(code){
   const cats=cycleCats();
@@ -1244,13 +1322,8 @@ function catSpent(code){
   var ppSpent = periods.filter(p=>(p.cycleId||'2025-26')===currentCycle&&p.code===code)
     .reduce((s,p)=>s+periodCost(p),0);
   if (code==='331') {
-    // Add NextStep fees: count months from budget start through today
-    var budgetStart = new Date(2025,11,1); // Dec 1 2025
-    var now = TODAY;
-    var months = (now.getFullYear()-budgetStart.getFullYear())*12 +
-                 (now.getMonth()-budgetStart.getMonth()) + 1;
-    months = Math.max(0, Math.min(months, 24)); // cap at budget length
-    ppSpent += +(settings.nsFee * months).toFixed(2);
+    // NextStep fees accrue monthly from the start of the ACTIVE cycle.
+    ppSpent += +(settings.nsFee * cycleMonthsThrough(TODAY)).toFixed(2);
   }
   return ppSpent;
 }
@@ -1258,18 +1331,15 @@ function totalBudget(){return Object.keys(cycleCats()).reduce((s,c)=>s+catBudget
 function totalSpent(){
   var ppTotal = periods.filter(p=>(p.cycleId||'2025-26')===currentCycle)
     .reduce((s,p)=>s+periodCost(p),0);
-  // Add NextStep fees (Code 331) - paid monthly, not via pay periods
-  var budgetStart = new Date(2025,11,1);
-  var months = (TODAY.getFullYear()-budgetStart.getFullYear())*12 +
-               (TODAY.getMonth()-budgetStart.getMonth()) + 1;
-  months = Math.max(0, Math.min(months, 24));
-  var nsTotal = +(settings.nsFee * months).toFixed(2);
+  // NextStep fees (code 331) are paid monthly, not through pay periods.
+  var nsTotal = +(settings.nsFee * cycleMonthsThrough(TODAY)).toFixed(2);
   return ppTotal + nsTotal;
 }
 function nsFeeSpent(){
-  const start=new Date(settings.nsFeeStart||'2025-12-01');
-  let m=(TODAY.getFullYear()-start.getFullYear())*12+(TODAY.getMonth()-start.getMonth())+1;
-  return m*settings.nsFee;
+  // Same basis as catSpent('331') so the NextStep card and the budget bar
+  // cannot disagree. (They previously differed by one month because
+  // new Date('2025-12-01') parses as UTC and lands on Nov 30 locally.)
+  return +(settings.nsFee * cycleMonthsThrough(TODAY)).toFixed(2);
 }
 
 // Proportionate tax breakdown for side panel
@@ -1306,7 +1376,7 @@ function switchTab(tab) {
   window.scrollTo({top:0, behavior:'smooth'});
 
   currentTab = tab;
-  const renders = {budget:renderBudget,periods:renderPeriods,clocklog:renderClockLog,timesheet:renderTimesheet,projection:renderProjection,reconcile:renderReconcile,settings:renderSettings};
+  const renders = {budget:renderBudget,periods:renderPeriods,clocklog:renderClockLog,timesheet:renderTimesheet,projection:renderProjection,reconcile:renderReconcile,reports:renderReports,settings:renderSettings};
   if(renders[tab]) renders[tab]();
 }
 
@@ -1335,13 +1405,13 @@ function renderBudget() {
   // Alerts
   let alerts='';
   const cats=cycleCats();
-  const daysLeft=Math.max(0,Math.round((BUDGET_END-TODAY)/86400000));
+  const daysLeft=Math.max(0,Math.round((cycleEndDate()-TODAY)/86400000));
   const burnRate=ppCount>0?ts/ppCount:0; // per period
   const periodsLeft=Math.round(daysLeft/15);
   const projTotal=ts+(burnRate*periodsLeft);
   const projOver=projTotal>tb;
   // Days remaining banner
-  alerts+=`<div class="alert ${daysLeft<60?'warn':'info'}"><span>${daysLeft<60?'⚠':'ℹ'}</span> ${daysLeft} days remaining in budget year (ends Nov 30, 2026) · ${ppCount} pay periods recorded · Avg ${fmt(burnRate)}/period</div>`;
+  alerts+=`<div class="alert ${daysLeft<60?'warn':'info'}"><span>${daysLeft<60?'⚠':'ℹ'}</span> ${daysLeft} days remaining in budget year (ends ${fmtDateUS(isoFromDate(cycleEndDate()))}) · ${ppCount} pay periods recorded · Avg ${fmt(burnRate)}/period</div>`;
   // Projection warning
   if(projOver) alerts+=`<div class="alert danger"><span>⚠</span> At current burn rate, projected total ${fmt(projTotal)} exceeds budget ${fmt(tb)} by ${fmt(projTotal-tb)}.</div>`;
   Object.keys(cats).forEach(code=>{
@@ -1395,11 +1465,7 @@ function renderPeriods() {
   const cyclPeriods=periods
     .filter(p=>(p.cycleId||'2025-26')===currentCycle)
     .slice()
-    .sort(function(a,b){
-      var na=parseInt((a.id||'').replace(/\D/g,''))||0;
-      var nb=parseInt((b.id||'').replace(/\D/g,''))||0;
-      return nb-na;
-    });
+    .sort(ppSortDesc);
 
   // NOTE: rec-history-tbody lives inside the Reconcile panel and is owned by
   // renderRecHistory() (called from renderReconcile()) — it used to also be
@@ -1423,7 +1489,7 @@ function renderPeriods() {
     const estTag = live ? '<span style="font-size:9px;color:var(--text3);font-weight:600;margin-left:4px;">EST</span>' : '';
     return `<tr onclick="selectPeriodRow('${p.id}')" class="${isSel?'selected':''}">
       <td><span class="chevron" id="chev-${p.id}" style="color:var(--blue);font-size:14px;font-weight:700;transition:transform .2s;${isSel?'display:inline-block;transform:rotate(90deg)':''}">›</span></td>
-      <td class="mono">${p.id}</td><td>${p.label}</td>
+      <td class="mono">${fmtPpId(p.id)}</td><td>${p.label}</td>
       <td><span class="badge ${BADGE[p.code]||'b320'}">${(p.code||'').toUpperCase()}</span></td>
       <td class="mono">${fmtH(hrs.cor||0)}</td>
       <td class="mono">${fmtH(hrs.mav||0)}</td>
@@ -1473,7 +1539,7 @@ function renderSidePanel(id) {
   var spFoot  = document.getElementById('sp-footer');
   if (!spBody) return;
 
-  if (spId)    spId.textContent    = p.id;
+  if (spId)    spId.textContent    = fmtPpId(p.id);
   if (spDates) spDates.textContent = p.label;
   if (spBadge) { spBadge.textContent = p.code; spBadge.className = 'badge b'+p.code; }
   if (spLabel) spLabel.textContent = (p.reconciled ? '✓ Reconciled' :
@@ -1766,11 +1832,14 @@ function renderClockLog() {
 function renderTimesheet() {
   const tsEl=document.getElementById('ts-tbody');
   if(!tsEl)return;
-  const cyclPeriods=periods.filter(p=>(p.cycleId||'2025-26')===currentCycle&&p.reconciled);
+  const cyclPeriods=periods
+    .filter(p=>(p.cycleId||'2025-26')===currentCycle&&p.reconciled)
+    .slice()
+    .sort(ppSortDesc);
   const rows=cyclPeriods.map(p=>{
     const totalHrs=ACTIVE_EMPS.reduce((s,e)=>s+(p.hrs?.[e]||0),0);
     return `<tr>
-      <td class="mono">${p.id}</td><td>${p.label}</td>
+      <td class="mono">${fmtPpId(p.id)}</td><td>${p.label}</td>
       <td><span class="badge ${'b'+p.code}">${(p.code||'').toUpperCase()}</span></td>
       <td class="mono">${fmtH(p.hrs?.cor||0)}</td>
       <td class="mono">${fmtH(p.hrs?.mav||0)}</td>
@@ -1786,8 +1855,33 @@ function renderTimesheet() {
 // ══════════════════════════════════════
 // RENDER PROJECTION
 // ══════════════════════════════════════
+// Conversion helper: turns a daily schedule into the weekly reg/OT split the
+// projection inputs now take, applying CA rules (over 8 in a day at 1.5x, over
+// 12 at 2x, then regular hours past 40 in the week at 1.5x). The projection
+// reads weekly hours directly, so this is not on the costing path; it is kept
+// as the reference implementation the test suite checks against calcCAOTWeekly,
+// and for converting a schedule to weekly hours by hand.
+function projWeekWage(hrsPerDay, daysPerWeek, rate){
+  var h = Math.max(0, hrsPerDay||0), d = Math.max(0, daysPerWeek||0);
+  var dReg  = Math.min(h, 8);
+  var dOt15 = Math.max(0, Math.min(h, 12) - 8);
+  var dOt2  = Math.max(0, h - 12);
+  var wkReg = dReg * d, wkOt15 = dOt15 * d, wkOt2 = dOt2 * d;
+  // Only straight-time hours count toward the 40-hour weekly threshold.
+  var over40 = Math.max(0, wkReg - 40);
+  wkReg  -= over40;
+  wkOt15 += over40;
+  return {
+    reg:wkReg, ot15:wkOt15, ot2:wkOt2,
+    hours:+(wkReg+wkOt15+wkOt2).toFixed(4),
+    wage:+(wkReg*rate.reg + wkOt15*rate.ot + wkOt2*rate.ot2).toFixed(2)
+  };
+}
+
 function renderProjection() {
-  const daysLeft=Math.max(0,Math.round((BUDGET_END-TODAY)/86400000));
+  const CYCLE_END=cycleEndDate();
+  const endLabel=fmtDateUS(isoFromDate(CYCLE_END));
+  const daysLeft=Math.max(0,Math.round((CYCLE_END-TODAY)/86400000));
   const weeksLeft=daysLeft/7;
   document.getElementById('proj-days-label').textContent=daysLeft+' days remaining · as of '+fmtDateUS(todayStr());
 
@@ -1797,24 +1891,28 @@ function renderProjection() {
   const alertEl=document.getElementById('proj-alert');
   const pct310=catBudget('310')>0?catSpent('310')/catBudget('310')*100:0;
   if(pct310>90) alertEl.innerHTML=`<div class="alert warn"><span>⚠</span> Code 310 ${pct310.toFixed(0)}% used — ${fmt(catBudget('310')-catSpent('310'))} remaining. Consider shifting future hours to Code 320.</div>`;
-  else alertEl.innerHTML=`<div class="alert good"><span>✓</span> Budget on track · ${daysLeft} days remaining to Nov 30, 2026</div>`;
+  else alertEl.innerHTML=`<div class="alert good"><span>✓</span> Budget on track · ${daysLeft} days remaining to ${endLabel}</div>`;
 
   // Employee inputs
   const empInputHtml=ACTIVE_EMPS.map(e=>{
     const emp=employees[e]||EMP_DEFS[e];
     const rate=getRate(e,todayStr());
-    const hrs=projInputs[e]||0;
-    const dailyCost=+(hrs*rate.reg*(1+taxRateForDate(todayStr()))).toFixed(2);
+    const reg=projReg(e), ot=projOt(e);
+    const wkWage=+(reg*rate.reg + ot*rate.ot).toFixed(2);
+    const wkCost=+(wkWage*(1+taxRateForDate(todayStr()))).toFixed(2);
+    const overCap=reg>PROJ_REG_CAP;
     const useAdj=projInputs[e+'UseAdj'];
     const adjRate=projInputs[e+'AdjRate'];
     const adjDate=projInputs[e+'AdjDate'];
     return `<div style="border-bottom:1px solid rgba(221,227,236,.5);padding-bottom:12px;margin-bottom:4px;">
-      <div style="display:flex;align-items:center;gap:12px;padding:10px 0 6px;">
+      <div style="display:flex;align-items:center;gap:10px;padding:10px 0 6px;flex-wrap:wrap;">
         <div class="emp-avatar" style="background:${emp.color||'#888'};">${emp.name?.[0]||'?'}</div>
-        <div style="flex:1;"><div style="font-size:13px;font-weight:700;">${emp.name}</div><div style="font-size:10px;color:var(--text3);font-family:IBM Plex Mono,monospace;">$${rate.reg}/hr REG · $${rate.ot}/hr OT · $${rate.ot2}/hr 2×</div></div>
-        <div><div class="tap-box" onclick="openProjHrsKp('${e}')">${hrs.toFixed(1)}</div><div style="font-size:9px;color:var(--text3);text-align:center;margin-top:3px;font-family:IBM Plex Mono,monospace;">hrs/day</div></div>
-        <div><span class="est-chip">~${fmt(dailyCost)}/day</span></div>
+        <div style="flex:1;min-width:110px;"><div style="font-size:13px;font-weight:700;">${emp.name}</div><div style="font-size:10px;color:var(--text3);font-family:IBM Plex Mono,monospace;">$${rate.reg} reg · $${rate.ot} OT</div></div>
+        <div><div class="tap-box" style="${overCap?'border-color:var(--orange);background:#fff7ed;':''}" onclick="openProjRegKp('${e}')">${reg.toFixed(1)}</div><div style="font-size:9px;color:var(--text3);text-align:center;margin-top:3px;font-family:IBM Plex Mono,monospace;">reg hrs/wk</div></div>
+        <div><div class="tap-box" style="${ot>0?'border-color:var(--orange);background:#fff7ed;':''}" onclick="openProjOtKp('${e}')">${ot.toFixed(1)}</div><div style="font-size:9px;color:var(--text3);text-align:center;margin-top:3px;font-family:IBM Plex Mono,monospace;">OT hrs/wk</div></div>
+        <div style="width:100%;text-align:right;"><span class="est-chip">~${fmt(wkCost)}/wk incl. burden</span></div>
       </div>
+      ${overCap?`<div style="margin-left:46px;margin-bottom:6px;font-size:11px;color:var(--orange);">⚠ Straight time caps at ${PROJ_REG_CAP} hrs/week in California — hours above that belong in the OT field.</div>`:''}
       <div style="margin-left:46px;display:flex;flex-direction:column;gap:6px;">
         <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text2);cursor:pointer;">
           <input type="radio" name="${e}-rate" ${!useAdj?'checked':''} onchange="setProjRate('${e}',false)" style="accent-color:var(--blue);width:14px;height:14px;">
@@ -1837,10 +1935,6 @@ function renderProjection() {
   }).join('');
   document.getElementById('proj-emp-inputs').innerHTML=empInputHtml;
 
-  // Days pills
-  document.getElementById('days-pills-wrap').innerHTML=[1,2,3,4,5,6,7].map(n=>
-    `<div class="day-pill${projInputs.daysPerWeek===n?' active':''}" onclick="setProjDays(${n})">${n}</div>`).join('');
-
   // Split pills
   const splits=[0,25,50,75,100];
   document.getElementById('split-pills-wrap').innerHTML=splits.map(s=>
@@ -1860,29 +1954,37 @@ function renderProjection() {
 
   // Projection calculations
   const taxR=taxRateForDate(todayStr());
-  let dailyCostTotal=0;
+  let weeklyWage=0, weeklyHrs=0, weeklyReg=0, weeklyOt=0;
   ACTIVE_EMPS.forEach(e=>{
-    const hrs=projInputs[e]||0;
+    const reg=projReg(e), ot=projOt(e);
     const useAdj=projInputs[e+'UseAdj'];
     const adjRate=projInputs[e+'AdjRate'];
     const adjDate=projInputs[e+'AdjDate'];
-    let rate;
+    const curRate=getRate(e,todayStr()).reg;
+    let base=curRate;
     if(useAdj&&adjRate){
-      // Simple avg: use current until adjDate, adjusted after
-      const daysToAdj=adjDate?Math.max(0,Math.round((new Date(adjDate)-TODAY)/86400000)):0;
+      // Blend the base rate across the remaining days: current rate until the
+      // change date, the new rate after it. The split is clamped to the days
+      // actually left, otherwise a change date beyond the cycle end would
+      // weight the current rate above 100% and inflate the projection.
+      const adjD=parseIsoLocal(adjDate);
+      let daysToAdj=adjD?Math.round((adjD-TODAY)/86400000):0;
+      daysToAdj=Math.max(0,Math.min(daysToAdj,daysLeft));
       const daysAfter=Math.max(0,daysLeft-daysToAdj);
-      const curRate=getRate(e,todayStr()).reg;
-      const blended=(daysToAdj*curRate+daysAfter*adjRate)/Math.max(1,daysLeft);
-      rate=blended;
-    } else {
-      rate=getRate(e,todayStr()).reg;
+      base=daysLeft>0 ? (daysToAdj*curRate+daysAfter*adjRate)/daysLeft : curRate;
     }
-    dailyCostTotal+=hrs*rate*(1+taxR);
+    // OT is priced at 1.5x. A 2x tier is not modelled here: double time only
+    // arises past 12 hours in a single day, which a weekly total cannot show.
+    weeklyWage += reg*base + ot*(base*1.5);
+    weeklyReg  += reg; weeklyOt += ot; weeklyHrs += reg+ot;
   });
-  dailyCostTotal=+dailyCostTotal.toFixed(2);
-  const weeklyCost=+(dailyCostTotal*projInputs.daysPerWeek).toFixed(2);
-  const nsMonths=+(daysLeft/30.44).toFixed(1);
-  const projWageTotal=+(dailyCostTotal*projInputs.daysPerWeek*(weeksLeft)).toFixed(2);
+  weeklyWage=+weeklyWage.toFixed(2);
+  const weeklyCost=+(weeklyWage*(1+taxR)).toFixed(2);
+  // Remaining NextStep months, on the same calendar-month basis as catSpent.
+  const nsMonthsTotal=cycleMonthsThrough(cycleEndDate());
+  const nsMonthsPaid =cycleMonthsThrough(TODAY);
+  const nsMonths=Math.max(0, nsMonthsTotal-nsMonthsPaid);
+  const projWageTotal=+(weeklyCost*weeksLeft).toFixed(2);
   const to310=+(projWageTotal*projInputs.splitPct310/100).toFixed(2);
   const to320=+(projWageTotal*(100-projInputs.splitPct310)/100).toFixed(2);
   const nsProj=+(nsMonths*settings.nsFee).toFixed(2);
@@ -1892,12 +1994,14 @@ function renderProjection() {
   const projBalance=+(totalBudget()-projGrandTotal).toFixed(2);
 
   document.getElementById('proj-results').innerHTML=`
-    <div class="result-item"><div class="result-lbl">Daily labor cost (incl. tax)</div><div class="result-val big blue">${fmt(dailyCostTotal)}</div></div>
-    <div class="result-item"><div class="result-lbl">Weekly cost (${projInputs.daysPerWeek} days)</div><div class="result-val big">${fmt(weeklyCost)}</div></div>
-    <div class="result-item"><div class="result-lbl">NextStep <span style="font-size:10px;font-family:IBM Plex Mono,monospace;color:var(--text3);">${nsMonths} mo × $${settings.nsFee}</span></div><div class="result-val orange">${fmt(nsProj)}</div></div>
+    <div class="result-item"><div class="result-lbl">Weekly labor cost (incl. tax)</div><div class="result-val big blue">${fmt(weeklyCost)}</div></div>
+    <div class="result-item"><div class="result-lbl">Weekly wages <span style="font-size:10px;font-family:IBM Plex Mono,monospace;color:var(--text3);">${weeklyReg.toFixed(1)} reg + ${weeklyOt.toFixed(1)} OT</span></div><div class="result-val big">${fmt(weeklyWage)}</div></div>
+    <div class="result-item"><div class="result-lbl">NextStep <span style="font-size:10px;font-family:IBM Plex Mono,monospace;color:var(--text3);">${nsMonths} mo remaining × $${settings.nsFee}</span></div><div class="result-val orange">${fmt(nsProj)}</div></div>
     <div class="result-item"><div class="result-lbl"><span style="display:inline-block;width:10px;height:10px;background:#3b82f6;border-radius:3px;"></span> To Code 310 (${projInputs.splitPct310}%)</div><div class="result-val" style="color:${to310>0?'#1e40af':'var(--text3)'};">${fmt(to310)}</div></div>
     <div class="result-item"><div class="result-lbl"><span style="display:inline-block;width:10px;height:10px;background:#16a34a;border-radius:3px;"></span> To Code 320 (${100-projInputs.splitPct310}%)</div><div class="result-val green">${fmt(to320)}</div></div>
-    <div class="result-item"><div class="result-lbl">Days remaining to Nov 30</div><div class="result-val">${daysLeft} days</div></div>
+    <div class="result-item"><div class="result-lbl">Projected hours / week</div><div class="result-val">${weeklyHrs.toFixed(1)} hrs</div></div>
+    <div class="result-item"><div class="result-lbl">Weeks remaining</div><div class="result-val">${weeksLeft.toFixed(1)}</div></div>
+    <div class="result-item"><div class="result-lbl">Days remaining to ${endLabel}</div><div class="result-val">${daysLeft} days</div></div>
     <div style="margin-top:14px;">
       <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text3);margin-bottom:4px;font-family:IBM Plex Mono,monospace;"><span>Confirmed spent</span><span style="color:var(--blue);font-weight:700;">${fmt(confirmedSpent)}</span></div>
       <div style="background:#e4eaf2;border-radius:100px;height:8px;overflow:hidden;"><div style="height:100%;border-radius:100px;background:var(--blue);width:${Math.min(100,(confirmedSpent/totalBudget()*100)).toFixed(1)}%;"></div></div>
@@ -1908,7 +2012,7 @@ function renderProjection() {
       </div>
       <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--text3);margin-top:3px;font-family:IBM Plex Mono,monospace;">
         <span>■ Confirmed   ■ Projected</span>
-        <span>Balance at Nov 30: <strong style="color:${projBalance>=0?'var(--green)':'var(--red)'};">${fmt(projBalance)}</strong></span>
+        <span>Balance at ${endLabel}: <strong style="color:${projBalance>=0?'var(--green)':'var(--red)'};">${fmt(projBalance)}</strong></span>
       </div>
     </div>`;
 
@@ -1922,7 +2026,7 @@ function renderProjection() {
     const colors={'310':'#3b82f6','320':'#16a34a','331':'#f59e0b','ite':'#ef4444'};
     return `<div class="bal-card">
       <span class="badge b${code}" style="margin-bottom:8px;display:inline-block;">${code.toUpperCase()}</span>
-      <div style="font-size:10px;color:var(--text3);font-family:IBM Plex Mono,monospace;margin-bottom:6px;">Projected balance at Nov 30, 2026</div>
+      <div style="font-size:10px;color:var(--text3);font-family:IBM Plex Mono,monospace;margin-bottom:6px;">Projected balance at ${endLabel}</div>
       <div style="font-family:IBM Plex Mono,monospace;font-size:28px;font-weight:500;color:${projBal>=0?'var(--green)':'var(--red)'};margin-bottom:10px;">${fmt(projBal)}</div>
       <div style="background:#e4eaf2;border-radius:100px;height:8px;overflow:hidden;"><div style="width:${pu.toFixed(1)}%;height:100%;border-radius:100px;background:${colors[code]||'#888'};"></div></div>
       <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text3);margin-top:5px;font-family:IBM Plex Mono,monospace;">
@@ -1933,15 +2037,19 @@ function renderProjection() {
   document.getElementById('proj-balance-cards').innerHTML=balCards;
 
   // Chart — monthly projection
-  renderProjChart(confirmedSpent, dailyCostTotal, projInputs.daysPerWeek, projInputs.splitPct310, nsProj, nsMonths);
+  renderProjChart(confirmedSpent, weeklyCost, projInputs.splitPct310, nsProj, nsMonths);
 }
 
-function renderProjChart(confirmedSpent, dailyCost, daysPerWk, split310, nsTotal, nsMonths) {
+function renderProjChart(confirmedSpent, weeklyCost, split310, nsTotal, nsMonths) {
   var MONTH_NAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  var startMonth = TODAY.getMonth();
-  var startYear  = TODAY.getFullYear();
-  var endMonth   = 10; // Nov
-  var endYear    = 2026;
+  var _cycEnd    = cycleEndDate();
+  var _cycStart  = cycleStartDate();
+  // Start at the current month, but never before the cycle itself begins.
+  var _from      = (TODAY > _cycStart) ? TODAY : _cycStart;
+  var startMonth = _from.getMonth();
+  var startYear  = _from.getFullYear();
+  var endMonth   = _cycEnd.getMonth();
+  var endYear    = _cycEnd.getFullYear();
 
   var months = [];
   var y = startYear, m = startMonth;
@@ -1950,7 +2058,7 @@ function renderProjChart(confirmedSpent, dailyCost, daysPerWk, split310, nsTotal
     m++; if (m > 11) { m = 0; y++; }
   }
 
-  var monthlyWage = +(dailyCost * daysPerWk * 4.33).toFixed(2);
+  var monthlyWage = +(weeklyCost * (52/12)).toFixed(2);
   var monthlyNS   = +settings.nsFee.toFixed(2);
   var projMonthly = +(monthlyWage + monthlyNS).toFixed(2);
 
@@ -1959,10 +2067,12 @@ function renderProjChart(confirmedSpent, dailyCost, daysPerWk, split310, nsTotal
   periods.filter(function(p){ return (p.cycleId||'2025-26') === currentCycle; }).forEach(function(p) {
     var key = p.label ? p.label.slice(-5,-3) + '/20' + p.label.slice(-2) : '';
     // Parse month from label e.g. "4/16–4/30/26" -> month 4
-    var mMatch = p.label ? p.label.match(/^(\d+)\//) : null;
+    // Take the year straight off the period label (m/d/yy - m/d/yy) rather
+    // than guessing from a hardcoded cycle year.
+    var mMatch = p.label ? p.label.match(/^(\d+)\/(\d+)\/(\d+)/) : null;
     if (mMatch) {
       var mo = parseInt(mMatch[1]) - 1; // 0-indexed
-      var yr = 2025 + (mo < 11 ? 1 : 0); // rough year
+      var yr = parseInt(mMatch[3]); if (yr < 100) yr += 2000;
       var mkey = yr + '-' + mo;
       if (!actualByMonth[mkey]) actualByMonth[mkey] = 0;
       actualByMonth[mkey] += periodCost(p);
@@ -2057,9 +2167,10 @@ function renderProjChart(confirmedSpent, dailyCost, daysPerWk, split310, nsTotal
 
 // Projection input setters
 function setProjRate(e,useAdj){projInputs[e+'UseAdj']=useAdj;renderProjection();}
-function setProjDays(n){projInputs.daysPerWeek=n;renderProjection();}
+function setProjDays(n){ /* retired: hours are entered per week, not per day */ }
 function setProjSplit(pct){projInputs.splitPct310=pct;renderProjection();}
-function openProjHrsKp(e){kpMode='projhrs';kpField=e;openKp('Daily Hours — '+((employees[e]||EMP_DEFS[e]).name), { mainLbl: 'Hrs/day', confirmLabel: 'SET HOURS' });}
+function openProjRegKp(e){kpMode='projreg';kpField=e;openKp('Regular Hours / Week — '+((employees[e]||EMP_DEFS[e]).name), { mainLbl: 'Reg hrs/wk', confirmLabel: 'SET HOURS' });}
+function openProjOtKp(e){kpMode='projot';kpField=e;openKp('OT Hours / Week — '+((employees[e]||EMP_DEFS[e]).name), { mainLbl: 'OT hrs/wk (1.5×)', confirmLabel: 'SET HOURS' });}
 function openProjRateKp(e){kpMode='projrate';kpField=e;openKp('Adjusted Rate — '+((employees[e]||EMP_DEFS[e]).name), { mainLbl: '$/hr', confirmLabel: 'SET RATE' });}
 function openProjDateKp(e){kpMode='projdate';kpField=e;selectedDate=projInputs[e+'AdjDate']||todayStr();calDate=new Date(TODAY);renderCal();document.getElementById('cal-overlay').classList.add('open');}
 function openCustomSplitKp(){kpMode='split';openKp('Code 310 Split %', { mainLbl: '% to Code 310 (0-100)', confirmLabel: 'SET SPLIT' });}
@@ -2243,7 +2354,7 @@ function ensurePeriodsForClockLog() {
     var newPp = {
       id: 'pp' + (nextPpId++), label: label, code: lastCode, gross: 0, tax: 0,
       locked: false, reconciled: false, note: 'Auto-created from Clock Log',
-      cycleId: currentCycle, hrs: {cor: 0, mav: 0, raf: 0, nic: 0, rey: 0}
+      cycleId: currentCycle, hrs: (function(){ var h={}; ALL_EMPS.forEach(function(k){h[k]=0;}); return h; })()
     };
     periods.push(newPp);
     bgAddPeriod(newPp);
@@ -2593,6 +2704,7 @@ function openR3Kp(field) {
 var rptType     = 'code';
 var _rptLastRows = [];   // flat rows for CSV export
 var _rptLastName = 'report';
+var _rptTouched  = false;   // set once the user clears/edits the window
 
 function setRptType(t){
   rptType = t;
@@ -2636,6 +2748,7 @@ function rptPreset(kind){
 }
 
 function rptReset(){
+  _rptTouched = true;
   ['rpt-from','rpt-to'].forEach(function(id){ document.getElementById(id).value=''; });
   document.getElementById('rpt-code').value   = 'all';
   document.getElementById('rpt-emp').value    = 'all';
@@ -2670,22 +2783,29 @@ function rptFilteredPeriods(){
 }
 
 // Per-period, per-employee figures — always computed live from the Clock Log.
+// Per-period, per-employee figures.
+//
+// IMPORTANT: this must price a period exactly the way periodCost() does, or
+// the report will not tie to the Budget tab. periodCost() uses a period's
+// frozen stored figures when it is locked and prices everything else live off
+// the Clock Log. Several pay periods carry stored figures from the original
+// data load whether or not anyone runs the Reconcile workflow, so the report
+// honours them too and apportions the stored total across employees by each
+// one's share of computed gross.
 function rptPeriodFigures(p){
-  // Every period is computed live from the Clock Log under CA overtime rules.
-  // Nothing here depends on the Reconcile tab.
   var taxRate    = taxRateForDate(p.label ? p.label.slice(0,10) : todayStr());
   var activeEmps = getPeriodActiveEmps(p);
   var empFilter  = document.getElementById('rpt-emp').value;
-  var rows = [], gross = 0, tax = 0, hrs = 0, anyEst = false;
 
+  // Always price the whole roster first; the employee filter is applied after
+  // any stored-total apportionment, so a filtered report stays consistent
+  // with the unfiltered one.
+  var all = [], gross = 0, tax = 0, hrs = 0;
   activeEmps.forEach(function(e){
-    if (empFilter !== 'all' && e !== empFilter) return;
-    var ot = calcEmpPeriodOT(p, e);
-    if (ot.total === 0 && ot.gross === 0) return;   // no activity this period
+    var ot   = calcEmpPeriodOT(p, e);
     var rate = getRate(e, p.label ? p.label.slice(0,8) : todayStr());
     var eTax = +(ot.gross * taxRate).toFixed(2);
-    if (ot.estimated) anyEst = true;
-    rows.push({
+    all.push({
       emp:e, name:(employees[e]||EMP_DEFS[e]||{name:e}).name,
       reg:ot.reg, ot15:ot.ot15, ot2:ot.ot2, hrs:ot.total,
       rateReg:rate.reg, rateOt:rate.ot, rateOt2:rate.ot2,
@@ -2695,11 +2815,68 @@ function rptPeriodFigures(p){
     gross += ot.gross; tax += eTax; hrs += ot.total;
   });
 
+  // Mirror periodCost(): a locked period reports its stored figures.
+  var usedStored = false;
+  if (p.locked){
+    var storedGross = p.gross || 0;
+    var storedTax   = (p.premierTax !== null && p.premierTax !== undefined) ? p.premierTax : (p.tax || 0);
+    if (storedGross > 0 || storedTax > 0){
+      usedStored = true;
+      if (gross > 0 && all.length){
+        var gScale = storedGross / gross;
+        var xScale = tax > 0 ? storedTax / tax : 0;
+        all.forEach(function(r){
+          r.gross = +(r.gross * gScale).toFixed(2);
+          r.tax   = tax > 0 ? +(r.tax * xScale).toFixed(2)
+                            : +(storedTax * (r.hrs / (hrs||1))).toFixed(2);
+          r.total = +(r.gross + r.tax).toFixed(2);
+        });
+        // Put the rounding remainder on the largest row so parts sum exactly.
+        var sumG = all.reduce(function(s,r){return s+r.gross;},0);
+        var sumX = all.reduce(function(s,r){return s+r.tax;},0);
+        var big  = all.reduce(function(a,b){return b.gross>a.gross?b:a;}, all[0]);
+        big.gross = +(big.gross + (storedGross - sumG)).toFixed(2);
+        big.tax   = +(big.tax   + (storedTax   - sumX)).toFixed(2);
+        big.total = +(big.gross + big.tax).toFixed(2);
+      }
+      gross = storedGross;
+      tax   = storedTax;
+    }
+  }
+
+  // Drop no-activity employees, then apply the employee filter.
+  var rows = all.filter(function(r){ return !(r.hrs === 0 && r.gross === 0); });
+  if (empFilter !== 'all'){
+    rows  = rows.filter(function(r){ return r.emp === empFilter; });
+    gross = rows.reduce(function(s,r){return s+r.gross;},0);
+    tax   = rows.reduce(function(s,r){return s+r.tax;},0);
+    hrs   = rows.reduce(function(s,r){return s+r.hrs;},0);
+  }
+
   return {
     rows:rows, hrs:+hrs.toFixed(2), gross:+gross.toFixed(2),
     tax:+tax.toFixed(2), total:+(gross+tax).toFixed(2),
-    taxRate:taxRate, estimated:anyEst
+    taxRate:taxRate, estimated:rows.some(function(r){return r.estimated;}),
+    stored:usedStored
   };
+}
+
+// NextStep (code 331) is a flat monthly vendor fee, not wages, so it never
+// appears in a pay period. Count the fee months that fall inside the report
+// window, matching catSpent('331') when no window is set.
+function rptNsFee(){
+  var fromV = document.getElementById('rpt-from').value;
+  var toV   = document.getElementById('rpt-to').value;
+  var budgetStart = cycleStartDate();
+  var winStart = (fromV && parseIsoLocal(fromV)) || budgetStart;
+  if (winStart < budgetStart) winStart = budgetStart;
+  var winEnd   = (toV && parseIsoLocal(toV)) || TODAY;
+  if (winEnd > TODAY) winEnd = TODAY;
+  if (winEnd < winStart) return {months:0, amt:0};
+  var months = (winEnd.getFullYear()-winStart.getFullYear())*12 +
+               (winEnd.getMonth()-winStart.getMonth()) + 1;
+  months = Math.max(0, Math.min(months, 24));
+  return {months:months, amt:+(settings.nsFee * months).toFixed(2)};
 }
 
 function runReport(){
@@ -2758,12 +2935,14 @@ function rptHeaderHtml(pers){
   + '</div>';
 }
 
-function rptKpis(hrs, gross, tax){
+function rptKpis(hrs, gross, tax, ns){
+  ns = ns || 0;
   return '<div class="rpt-sec"><div class="rpt-kpi-row">'
     + '<div class="rpt-kpi"><div class="rpt-kpi-lbl">Total Hours</div><div class="rpt-kpi-val">' + hrs.toFixed(2) + '</div></div>'
     + '<div class="rpt-kpi"><div class="rpt-kpi-lbl">Gross Wages</div><div class="rpt-kpi-val">' + fmt(gross) + '</div></div>'
     + '<div class="rpt-kpi"><div class="rpt-kpi-lbl">Employer Burden</div><div class="rpt-kpi-val">' + fmt(tax) + '</div></div>'
-    + '<div class="rpt-kpi"><div class="rpt-kpi-lbl">Total Expended</div><div class="rpt-kpi-val" style="color:var(--blue);">' + fmt(gross+tax) + '</div></div>'
+    + (ns ? '<div class="rpt-kpi"><div class="rpt-kpi-lbl">Other (NextStep)</div><div class="rpt-kpi-val">' + fmt(ns) + '</div></div>' : '')
+    + '<div class="rpt-kpi"><div class="rpt-kpi-lbl">Total Expended</div><div class="rpt-kpi-val" style="color:var(--blue);">' + fmt(gross+tax+ns) + '</div></div>'
   + '</div></div>';
 }
 
@@ -2771,14 +2950,16 @@ function rptKpis(hrs, gross, tax){
 function rptByCode(pers){
   var cats      = cycleCats();
   var empFilter = document.getElementById('rpt-emp').value;
+  var codeV     = document.getElementById('rpt-code').value;
+  var dated     = !!(document.getElementById('rpt-from').value || document.getElementById('rpt-to').value);
+
+  // Wage spend per code, from the periods that passed the filters.
   var byCode = {};
   pers.forEach(function(p){
     var f = rptPeriodFigures(p);
-    // With an employee filter on, a period the person didn't work contributes
-    // nothing — don't count it as one of that code's periods.
     if (empFilter !== 'all' && f.hrs === 0 && f.gross === 0) return;
     var c = p.code || '320';
-    if (!byCode[c]) byCode[c] = {hrs:0, gross:0, tax:0, n:0, est:false};
+    if (!byCode[c]) byCode[c] = {hrs:0, gross:0, tax:0, n:0, est:false, ns:0};
     byCode[c].hrs   += f.hrs;
     byCode[c].gross += f.gross;
     byCode[c].tax   += f.tax;
@@ -2786,59 +2967,90 @@ function rptByCode(pers){
     if (f.estimated) byCode[c].est = true;
   });
 
-  if (!Object.keys(byCode).length){
-    return rptKpis(0,0,0)
-      + '<div class="rpt-sec" style="color:var(--text3);font-size:13px;">'
-      + 'No expenditures recorded for this employee in any matching pay period.</div>';
+  // NextStep monthly fees land on 331 and are not wages, so they are added
+  // only when the report is not narrowed to a single employee.
+  var ns = rptNsFee();
+  var nsShown = (empFilter === 'all') && (codeV === 'all' || codeV === '331') && ns.amt > 0;
+  if (nsShown){
+    if (!byCode['331']) byCode['331'] = {hrs:0, gross:0, tax:0, n:0, est:false, ns:0};
+    byCode['331'].ns = ns.amt;
   }
 
-  var tH=0, tG=0, tX=0;
-  // Budget / Remaining compare spend against the WHOLE code's budget, so they
-  // are meaningless once a single employee is isolated. Drop them in that case.
-  var showBudget = (empFilter === 'all');
-  _rptLastRows = showBudget
-    ? [['Service Code','Description','Periods','Hours','Gross Wages','Employer Burden','Total Expended','Orig. Budget','Remaining']]
-    : [['Service Code','Description','Periods','Hours','Gross Wages','Employer Burden','Total Expended']];
+  // Unfiltered, list every code in the cycle so the report ties to the
+  // Budget tab even where a code has no spend yet.
+  var codeList;
+  if (empFilter === 'all' && codeV === 'all'){
+    codeList = Object.keys(cats);
+    Object.keys(byCode).forEach(function(c){ if (codeList.indexOf(c) === -1) codeList.push(c); });
+  } else {
+    codeList = Object.keys(byCode);
+  }
+  codeList.sort();
 
-  var rows = Object.keys(byCode).sort().map(function(c){
-    var v   = byCode[c];
+  if (!codeList.length){
+    return rptKpis(0,0,0)
+      + '<div class="rpt-sec" style="color:var(--text3);font-size:13px;">'
+      + 'No expenditures recorded for these filters.</div>';
+  }
+
+  // Budget / Remaining compare against the whole code's budget, so they are
+  // meaningless once a single employee is isolated, or once a date window
+  // cuts the spend down. Show them only on a full, unfiltered run.
+  var showBudget = (empFilter === 'all') && !dated;
+
+  var tH=0, tG=0, tX=0, tNS=0, totPers=0;
+  var hdr = ['Service Code','Description','Periods','Hours','Gross Wages','Employer Burden','Other (NextStep)','Total Expended'];
+  if (showBudget) hdr = hdr.concat(['Adjusted Budget','Remaining']);
+  _rptLastRows = [hdr];
+
+  var rows = codeList.map(function(c){
+    var v   = byCode[c] || {hrs:0, gross:0, tax:0, n:0, est:false, ns:0};
     var cat = cats[c] || {label:'\u2014', origBudget:0};
-    var tot = +(v.gross + v.tax).toFixed(2);
-    var rem = +(cat.origBudget - tot).toFixed(2);
-    tH+=v.hrs; tG+=v.gross; tX+=v.tax;
-    var csvRow = [c.toUpperCase(), cat.label, v.n, v.hrs.toFixed(2),
-      v.gross.toFixed(2), v.tax.toFixed(2), tot.toFixed(2)];
-    if (showBudget) csvRow.push(cat.origBudget.toFixed(2), rem.toFixed(2));
-    _rptLastRows.push(csvRow);
+    var tot = +(v.gross + v.tax + v.ns).toFixed(2);
+    var bud = (typeof catBudget === 'function') ? catBudget(c) : (cat.origBudget||0);
+    var rem = +(bud - tot).toFixed(2);
+    tH+=v.hrs; tG+=v.gross; tX+=v.tax; tNS+=v.ns; totPers+=v.n;
+
+    var csv = [c.toUpperCase(), cat.label, v.n, v.hrs.toFixed(2),
+      v.gross.toFixed(2), v.tax.toFixed(2), v.ns.toFixed(2), tot.toFixed(2)];
+    if (showBudget) csv = csv.concat([bud.toFixed(2), rem.toFixed(2)]);
+    _rptLastRows.push(csv);
+
     return '<tr>'
       + '<td class="lbl"><span class="badge b' + c + '">' + c.toUpperCase() + '</span></td>'
       + '<td class="lbl">' + cat.label + (v.est ? ' <span style="font-size:9px;color:var(--orange);">EST</span>' : '') + '</td>'
-      + '<td class="r">' + v.n + '</td>'
-      + '<td class="r">' + v.hrs.toFixed(2) + '</td>'
-      + '<td class="r">' + fmt(v.gross) + '</td>'
-      + '<td class="r">' + fmt(v.tax) + '</td>'
+      + '<td class="r">' + (v.n || '\u2014') + '</td>'
+      + '<td class="r">' + (v.hrs ? v.hrs.toFixed(2) : '\u2014') + '</td>'
+      + '<td class="r">' + (v.gross ? fmt(v.gross) : '\u2014') + '</td>'
+      + '<td class="r">' + (v.tax ? fmt(v.tax) : '\u2014') + '</td>'
+      + '<td class="r">' + (v.ns ? fmt(v.ns) : '\u2014') + '</td>'
       + '<td class="r"><strong>' + fmt(tot) + '</strong></td>'
       + (showBudget
-          ? '<td class="r">' + fmt(cat.origBudget) + '</td>'
+          ? '<td class="r">' + fmt(bud) + '</td>'
             + '<td class="r" style="color:' + (rem<0?'var(--red)':'var(--green,#16a34a)') + ';">' + fmt(rem) + '</td>'
           : '')
     + '</tr>';
   }).join('');
 
-  var grand   = +(tG+tX).toFixed(2);
-  var totPers = Object.keys(byCode).reduce(function(s,c){ return s + byCode[c].n; }, 0);
-  var totRow  = ['TOTAL','', totPers, tH.toFixed(2), tG.toFixed(2), tX.toFixed(2), grand.toFixed(2)];
-  if (showBudget) totRow.push('','');
+  var grand  = +(tG+tX+tNS).toFixed(2);
+  var budAll = showBudget ? codeList.reduce(function(s,c){
+                 return s + ((typeof catBudget === 'function') ? catBudget(c) : ((cats[c]||{}).origBudget||0));
+               },0) : 0;
+  var totRow = ['TOTAL','', totPers, tH.toFixed(2), tG.toFixed(2), tX.toFixed(2), tNS.toFixed(2), grand.toFixed(2)];
+  if (showBudget) totRow = totRow.concat([budAll.toFixed(2), (budAll-grand).toFixed(2)]);
   _rptLastRows.push(totRow);
 
-  return rptKpis(tH, tG, tX)
-    + '<div class="rpt-sec"><div class="rpt-sec-title">Expended by Service Code'
-      + (showBudget ? '' : ' <span style="font-weight:600;text-transform:none;letter-spacing:0;color:var(--text3);">(single employee \u2014 budget columns omitted)</span>')
-    + '</div>'
+  var caveat = '';
+  if (empFilter !== 'all') caveat = ' <span style="font-weight:600;text-transform:none;letter-spacing:0;color:var(--text3);">(single employee \u2014 budget columns omitted)</span>';
+  else if (dated)          caveat = ' <span style="font-weight:600;text-transform:none;letter-spacing:0;color:var(--text3);">(date-filtered \u2014 budget columns omitted)</span>';
+
+  return rptKpis(tH, tG, tX, tNS)
+    + '<div class="rpt-sec"><div class="rpt-sec-title">Expended by Service Code' + caveat + '</div>'
     + '<div class="t-wrap"><table class="rpt-tbl">'
     + '<thead><tr><th>Code</th><th>Description</th><th class="r">Periods</th><th class="r">Hours</th>'
-    + '<th class="r">Gross Wages</th><th class="r">Employer Burden</th><th class="r">Total Expended</th>'
-    + (showBudget ? '<th class="r">Orig. Budget</th><th class="r">Remaining</th>' : '')
+    + '<th class="r">Gross Wages</th><th class="r">Employer Burden</th><th class="r">Other (NextStep)</th>'
+    + '<th class="r">Total Expended</th>'
+    + (showBudget ? '<th class="r">Adjusted Budget</th><th class="r">Remaining</th>' : '')
     + '</tr></thead>'
     + '<tbody>' + rows
     + '<tr class="grand"><td class="lbl">TOTAL</td><td></td>'
@@ -2846,10 +3058,17 @@ function rptByCode(pers){
       + '<td class="r">' + tH.toFixed(2) + '</td>'
       + '<td class="r">' + fmt(tG) + '</td>'
       + '<td class="r">' + fmt(tX) + '</td>'
+      + '<td class="r">' + (tNS ? fmt(tNS) : '\u2014') + '</td>'
       + '<td class="r">' + fmt(grand) + '</td>'
-      + (showBudget ? '<td></td><td></td>' : '')
+      + (showBudget ? '<td class="r">' + fmt(budAll) + '</td><td class="r">' + fmt(budAll-grand) + '</td>' : '')
     + '</tr>'
-    + '</tbody></table></div></div>';
+    + '</tbody></table></div>'
+    + (nsShown
+        ? '<div style="font-size:11px;color:var(--text3);margin-top:8px;">NextStep: '
+          + ns.months + ' month' + (ns.months===1?'':'s') + ' \u00d7 ' + fmt(settings.nsFee) + '/mo = ' + fmt(ns.amt)
+          + ' \u2014 a flat vendor fee, not wages, so it carries no hours or employer burden.</div>'
+        : '')
+    + '</div>';
 }
 
 // ── (2) BY EMPLOYEE ──
@@ -2946,7 +3165,7 @@ function rptByPeriod(pers){
     var empRows = f.rows.filter(function(r){
       return !(r.hrs === 0 && r.gross === 0);   // skip no-activity employees
     }).map(function(r){
-      _rptLastRows.push([p.id, p.label, (p.code||'').toUpperCase(), r.name,
+      _rptLastRows.push([fmtPpId(p.id), p.label, (p.code||'').toUpperCase(), r.name,
         r.reg.toFixed(2), r.rateReg.toFixed(2), r.ot15.toFixed(2), r.ot2.toFixed(2),
         r.hrs.toFixed(2), r.gross.toFixed(2), (f.taxRate*100).toFixed(2)+'%',
         r.tax.toFixed(2), r.total.toFixed(2)]);
@@ -2968,7 +3187,7 @@ function rptByPeriod(pers){
     secs += '<div class="rpt-sec">'
       + '<div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;margin-bottom:9px;">'
         + '<div class="rpt-sec-title" style="margin-bottom:0;">'
-          + p.id + ' &nbsp;·&nbsp; ' + p.label
+          + fmtPpId(p.id) + ' &nbsp;·&nbsp; ' + p.label
           + ' &nbsp;<span class="badge b' + (p.code||'320') + '">' + (p.code||'').toUpperCase() + '</span>'
         + '</div>'
         + '<div style="font-size:13px;font-weight:800;font-family:IBM Plex Mono,monospace;color:var(--blue);">'
@@ -3013,16 +3232,30 @@ function rptByPeriod(pers){
 }
 
 function rptFooterNote(){
+  var wagesOnly = (rptType !== 'code');
   return '<div class="rpt-note">'
     + '<strong>Figures &amp; limitations.</strong> '
-    + '“Gross Wages” is wages earned before any deduction. “Employer Burden” is the employer-side '
-    + 'payroll tax applied at the rate in effect for the period (Settings → Employer Tax Rate History); '
-    + 'it is a cost to the budget, not a deduction from the employee. '
-    + '“Total Expended” = Gross Wages + Employer Burden — the amount drawn against the service-code budget.<br>'
-    + 'All figures are computed from the Clock Log under CA overtime rules: daily hours over 8 at '
-    + '1.5×, over 12 at 2×, and weekly regular hours beyond 40 at 1.5×. Totals update as hours are '
-    + 'entered or corrected.<br>'
-    + 'Rows marked <span style="color:var(--orange);font-weight:700;">EST</span> have no clock-log '
+    + '\u201cGross Wages\u201d is wages earned before any deduction. \u201cEmployer Burden\u201d is the '
+    + 'employer-side payroll tax at the rate in effect for the period (Settings \u2192 Employer Tax Rate '
+    + 'History); it is a cost to the budget, not a deduction from the employee. '
+    + '\u201cTotal Expended\u201d is what the service-code budget was drawn down by.<br>'
+    + '<strong>Budget figures include Budget Adjustments.</strong> The \u201cAdjusted Budget\u201d column is the '
+    + 'original budget plus every adjustment posted to that code for this cycle, so it matches the '
+    + 'Budget tab. Budget and Remaining are shown only on a full run \u2014 narrowing to one employee or a '
+    + 'date window would compare partial spend against a whole-cycle budget, so those columns are '
+    + 'dropped instead.<br>'
+    + (wagesOnly
+        ? '<strong>Wages only.</strong> This view covers wage-based spend. The NextStep monthly fee '
+          + '(code 331) is a flat vendor charge with no hours and no employer burden, so it cannot be '
+          + 'attributed to an employee or a pay period; it is reported in the By Service Code view and '
+          + 'in the Budget tab.<br>'
+        : '')
+    + 'Hours are valued under CA overtime rules: daily hours over 8 at 1.5\u00d7, over 12 at 2\u00d7, and '
+    + 'weekly regular hours beyond 40 at 1.5\u00d7. A pay period carrying stored figures reports those '
+    + 'figures, apportioned across employees by each one\u2019s share of computed gross \u2014 the same rule '
+    + 'the Budget tab uses, so the two always agree. Everything else is priced live off the Clock Log '
+    + 'and moves as hours are entered or corrected.<br>'
+    + 'Rows marked <span style="color:var(--orange);font-weight:700;">EST</span> have no Clock Log '
     + 'entries for that period; the hours stored on the pay period were valued at the regular rate '
     + 'with no overtime applied.'
   + '</div>';
@@ -3053,6 +3286,20 @@ function exportReportCsv(){
 }
 
 // Populate the employee dropdown from the live employee roster
+function renderReports(){
+  rptSyncEmpDropdown();
+  // First visit in a session: default the window to the active cycle so the
+  // tab is useful immediately instead of blank.
+  var fromEl = document.getElementById('rpt-from');
+  var toEl   = document.getElementById('rpt-to');
+  if (fromEl && toEl && !fromEl.value && !toEl.value && !_rptTouched){
+    var cyc = cycles.find(function(c){return c.id===currentCycle;});
+    if (cyc){ fromEl.value = cyc.start; toEl.value = cyc.end; }
+  }
+  var out = document.getElementById('rpt-output');
+  if (out && !out.innerHTML.trim()) runReport();
+}
+
 function rptSyncEmpDropdown(){
   var sel = document.getElementById('rpt-emp');
   if (!sel) return;
@@ -3072,7 +3319,6 @@ function rptSyncEmpDropdown(){
 // ══════════════════════════════════════
 function renderSettings(){
   try {
-  rptSyncEmpDropdown();   // keep the Reports employee filter in sync with the roster
   // Employee list with rate history
   var empHtml = '';
   Object.entries(employees).forEach(function(entry) {
@@ -3457,7 +3703,8 @@ function updateKpDisplay() {
   var sub = '';
   if      (kpMode === 'adj')     sub = 'Code ' + kpCode + (kpSign === 1 ? ' · Increase' : ' · Decrease');
   else if (kpMode === 'nsfee')   sub = '/month → Code 331';
-  else if (kpMode === 'projhrs') sub = 'hours/day';
+  else if (kpMode === 'projreg') sub = 'regular hours/week';
+  else if (kpMode === 'projot')  sub = 'OT hours/week (1.5×)';
   else if (kpMode === 'projrate')sub = '$/hr base rate';
   _text('kp-box-main-sub', sub);
 }
@@ -3563,8 +3810,13 @@ function kpConfirm() {
     _html('pp-hrs-' + kpField, val.toFixed(1) + ' hrs');
     closeKp();
 
-  } else if (kpMode === 'projhrs') {
-    projInputs[kpField] = +val.toFixed(2);
+  } else if (kpMode === 'projreg') {
+    projInputs[kpField + 'Reg'] = +val.toFixed(2);
+    closeKp(); renderProjection();
+    if (+val > PROJ_REG_CAP) showToast('Straight time caps at ' + PROJ_REG_CAP + ' hrs/week — put the rest in OT.');
+
+  } else if (kpMode === 'projot') {
+    projInputs[kpField + 'Ot'] = +val.toFixed(2);
     closeKp(); renderProjection();
 
   } else if (kpMode === 'projrate') {
@@ -3623,9 +3875,15 @@ function openPpHrsKp(e) {
   kpMode = 'pphrs'; kpField = e;
   openKp('Hours — ' + ((employees[e] || EMP_DEFS[e]).name), { mainLbl: 'Hours', confirmLabel: 'SET HOURS' });
 }
-function openProjHrsKp(e) {
-  kpMode = 'projhrs'; kpField = e;
-  openKp('Daily Hours — ' + ((employees[e] || EMP_DEFS[e]).name), { mainLbl: 'Hrs/day', confirmLabel: 'SET HOURS' });
+function openProjRegKp(e) {
+  kpMode = 'projreg'; kpField = e;
+  openKp('Regular Hours / Week — ' + ((employees[e] || EMP_DEFS[e]).name),
+         { mainLbl: 'Reg hrs/wk (max ' + PROJ_REG_CAP + ')', confirmLabel: 'SET HOURS' });
+}
+function openProjOtKp(e) {
+  kpMode = 'projot'; kpField = e;
+  openKp('OT Hours / Week — ' + ((employees[e] || EMP_DEFS[e]).name),
+         { mainLbl: 'OT hrs/wk (1.5×)', confirmLabel: 'SET HOURS' });
 }
 function openProjRateKp(e) {
   kpMode = 'projrate'; kpField = e;
@@ -3712,12 +3970,18 @@ function saveEmployee(){
 // New cycle
 function openNewCycleModal(){
   const cats=cycleCats();
-  document.getElementById('cyc-codes-wrap').innerHTML=Object.entries(cats).map(([code,cat])=>`
+  // Seed each code with the CURRENT adjusted budget (original + adjustments)
+  // rather than the original figure, so a mid-cycle increase is not quietly
+  // lost at rollover. Every amount stays editable before the cycle is created.
+  document.getElementById('cyc-codes-wrap').innerHTML=Object.entries(cats).map(([code,cat])=>{
+    const adj=catBudget(code);
+    const diff=+(adj-(cat.origBudget||0)).toFixed(2);
+    return `
     <div style="display:flex;align-items:center;gap:12px;">
       <span class="badge b${code}" style="min-width:36px;text-align:center;">${code.toUpperCase()}</span>
-      <span style="flex:1;font-size:12px;color:var(--text2);">${cat.label}</span>
-      <input type="number" id="cyc-bud-${code}" step="0.01" value="${cat.origBudget.toFixed(2)}" style="background:#f4f6f9;border:1.5px solid var(--gray-bdr);border-radius:8px;padding:6px 10px;font-size:13px;font-family:IBM Plex Mono,monospace;width:130px;outline:none;" placeholder="Budget $">
-    </div>`).join('');
+      <span style="flex:1;font-size:12px;color:var(--text2);">${cat.label}${diff?`<span style="font-size:10px;color:var(--text3);font-family:IBM Plex Mono,monospace;"> · incl. ${fmt(diff)} adj.</span>`:''}</span>
+      <input type="number" id="cyc-bud-${code}" step="0.01" value="${adj.toFixed(2)}" style="background:#f4f6f9;border:1.5px solid var(--gray-bdr);border-radius:8px;padding:6px 10px;font-size:13px;font-family:IBM Plex Mono,monospace;width:130px;outline:none;" placeholder="Budget $">
+    </div>`;}).join('');
   document.getElementById('cycle-modal').classList.add('open');
 }
 
@@ -3788,7 +4052,7 @@ function savePeriod(){
     gross:+(window._ppGross||0).toFixed(2),tax:+(window._ppTax||0).toFixed(2),
     locked:false,note:document.getElementById('pp-note').value.trim(),
     reconciled:false,cycleId:currentCycle,
-    hrs:Object.assign({cor:0,mav:0,raf:0,nic:0,rey:0},window._ppHrs||{})};
+    hrs:Object.assign((function(){ var h={}; ALL_EMPS.forEach(function(k){h[k]=0;}); return h; })(),window._ppHrs||{})};
   periods.push(newPp);
   saveS('sdp_periods_v2',periods);
   bgAddPeriod(newPp);
