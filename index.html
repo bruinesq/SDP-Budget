@@ -953,6 +953,20 @@ function _flushTsQueue() {
   });
   console.log('Flushed ' + q.length + ' queued timesheet saves');
 }
+// The employee roster (with its rate history) and the cycle list used to live
+// only in this browser's localStorage, so a rate added on one device never
+// reached any other -- and the same pay period priced differently depending on
+// where you opened it. Both now ride in app_settings, needing no new table.
+function bgSaveEmployees() {
+  saveS('sdp_employees_v2', employees);
+  if(!syncReady) return;
+  supaSetSetting('employees', employees).catch(e=>console.warn(e));
+}
+function bgSaveCycles() {
+  saveS('sdp_cycles_v2', cycles);
+  if(!syncReady) return;
+  supaSetSetting('cycles', cycles).catch(e=>console.warn(e));
+}
 function bgSaveSettings() {
   if(!syncReady)return;
   supaSetSetting('settings',settings).catch(e=>console.warn(e));
@@ -980,6 +994,8 @@ async function initDB() {
       await supaPost('adjustments', adjDbRows);
       await supaSetSetting('settings', settings);
       await supaSetSetting('taxRates', taxRates);
+      await supaSetSetting('employees', employees);
+      await supaSetSetting('cycles', cycles);
     } else {
       // Load data silently into memory only - NO UI updates
       var loadedPeriods = ppRows.map(dbToPeriod);
@@ -997,6 +1013,8 @@ async function initDB() {
       var sv = await supaGetSetting('settings');
       var tv = await supaGetSetting('taxRates');
       var thv = await supaGetSetting('taxHistory');
+      var ev  = await supaGetSetting('employees');
+      var cv  = await supaGetSetting('cycles');
       // Only update memory - never touch the DOM here
       periods   = loadedPeriods;
       adjs      = loadedAdjs;
@@ -1004,6 +1022,10 @@ async function initDB() {
       if (sv) settings  = sv;
       if (tv) taxRates  = tv;
       if (thv) taxHistory = thv;
+      // A roster or cycle list stored centrally wins over this device's copy,
+      // so every device prices the same period identically.
+      if (ev && Object.keys(ev).length) { employees = ev; saveS('sdp_employees_v2', employees); }
+      if (cv && cv.length)              { cycles    = cv; saveS('sdp_cycles_v2', cycles); }
       nextPpId  = periods.length  ? Math.max.apply(null, periods.map(function(p){ return parseInt(p.id.replace(/\D/g,''))||0; }))+1 : 13;
       nextAdjId = adjs.length     ? Math.max.apply(null, adjs.map(function(a){ return parseInt(a.id.replace(/\D/g,''))||0; }))+1 : 3;
       saveAll();
@@ -1167,18 +1189,48 @@ function hrsFromTs(tsEntry){
 
 // Get tax rate for a date
 function taxRateForDate(dateStr){
-  const sorted=[...taxRates].sort((a,b)=>a.date.localeCompare(b.date));
+  const on=toIsoDate(dateStr)||todayStr();
+  const sorted=[...taxRates].sort(function(a,b){
+    return String(toIsoDate(a.date)||a.date).localeCompare(String(toIsoDate(b.date)||b.date));
+  });
   let rate=TAX_RATE;
-  for(const t of sorted){if(dateStr>=t.date)rate=t.rate;}
+  for(const t of sorted){ if(on >= (toIsoDate(t.date)||'')) rate=t.rate; }
   return rate;
 }
 
 // Get employee rate for a key and date
+// Rate and tax history are keyed by ISO dates ('2026-07-16'), but pay-period
+// labels are US format ('7/16/26 - 7/31/26'). Comparing the two as strings is
+// meaningless and silently picks the wrong rate, so every date is normalised
+// to ISO before any comparison happens.
+function toIsoDate(v){
+  if(!v) return null;
+  if(v instanceof Date) return isoFromDate(v);
+  var str=String(v).trim();
+  var iso=str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if(iso) return iso[0];
+  var us=str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
+  if(us){
+    var y=parseInt(us[3]); if(y<100) y+=2000;
+    return y+'-'+String(parseInt(us[1])).padStart(2,'0')+'-'+String(parseInt(us[2])).padStart(2,'0');
+  }
+  return null;
+}
+// ISO start date of a pay period, taken from its label.
+function ppStartIso(p){
+  var iso = p && p.label ? toIsoDate(p.label) : null;
+  return iso || todayStr();
+}
 function getRate(empKey, dateStr){
   const emp=employees[empKey]||EMP_DEFS[empKey];
   if(!emp||!emp.rates||!emp.rates.length)return{reg:0,ot:0,ot2:0};
-  const applicable=emp.rates.filter(r=>r.from<=dateStr);
-  const r=applicable.length?applicable[applicable.length-1]:emp.rates[0];
+  const on=toIsoDate(dateStr)||todayStr();
+  // Sort defensively: the "latest applicable" pick below assumes ascending order.
+  const rates=emp.rates.slice().sort(function(a,b){
+    return String(toIsoDate(a.from)||a.from).localeCompare(String(toIsoDate(b.from)||b.from));
+  });
+  const applicable=rates.filter(function(r){ return (toIsoDate(r.from)||'') <= on; });
+  const r=applicable.length?applicable[applicable.length-1]:rates[0];
   return{reg:r.reg,ot:+(r.reg*1.5).toFixed(2),ot2:+(r.reg*2).toFixed(2)};
 }
 
@@ -1351,7 +1403,7 @@ function empTaxShare(pp){
   ALL_EMPS.forEach(e=>{
     const hrs=pp.hrs?.[e]||0;
     if(hrs>0){
-      const rate=getRate(e,pp.date||'2025-12-01');
+      const rate=getRate(e,ppStartIso(pp));
       // simplified: use regular rate × hours for gross estimate
       empGross[e]=+(hrs*rate.reg).toFixed(2);
     } else empGross[e]=0;
@@ -1545,7 +1597,7 @@ function renderSidePanel(id) {
   if (spLabel) spLabel.textContent = (p.reconciled ? '✓ Reconciled' :
                                       p.locked ? '🔒 Locked' : 'Pending');
 
-  var taxRate    = taxRateForDate(p.label ? p.label.slice(0,10) : todayStr());
+  var taxRate    = taxRateForDate(ppStartIso(p));
   // Include employee if stored hrs > 0 OR has clock log entries for this period
   var activeEmps = getPeriodActiveEmps(p);
   var totalGross = 0, totalTax = 0;
@@ -1556,7 +1608,7 @@ function renderSidePanel(id) {
     var col  = EMP_COL[e] || {accent:'#0077b6'};
     // Use week-by-week CA OT via calcEmpPeriodOT
     var ot   = calcEmpPeriodOT(p, e);
-    var rate = getRate(e, p.label ? p.label.slice(0,8) : todayStr());
+    var rate = getRate(e, ppStartIso(p));
     var empTax   = +(ot.gross * taxRate).toFixed(2);
     var empTotal = +(ot.gross + empTax).toFixed(2);
     totalGross += ot.gross;
@@ -2207,7 +2259,7 @@ function getPeriodDailyHrs(p, emp) {
 
 function calcEmpPeriodOT(p, emp) {
   // Returns {reg, ot15, ot2, total, gross} using CA OT rules week-by-week
-  var rate = getRate(emp, p.label ? p.label.slice(0,8) : todayStr());
+  var rate = getRate(emp, ppStartIso(p));
 
   // Parse period date range
   var parts = p.label ? p.label.split(' - ') : [];
@@ -2285,7 +2337,7 @@ function calcPeriodLive(p) {
   // period that hasn't been locked (finalized in Reconcile) yet, so the
   // Pay Periods table always matches the per-employee breakdown shown in
   // the side panel instead of showing stale/zero figures.
-  var taxRate = taxRateForDate(p.label ? p.label.slice(0, 10) : todayStr());
+  var taxRate = taxRateForDate(ppStartIso(p));
   var activeEmps = getPeriodActiveEmps(p);
   var hrsByEmp = {};
   ALL_EMPS.forEach(function(e) { hrsByEmp[e] = 0; });
@@ -2793,7 +2845,7 @@ function rptFilteredPeriods(){
 // honours them too and apportions the stored total across employees by each
 // one's share of computed gross.
 function rptPeriodFigures(p){
-  var taxRate    = taxRateForDate(p.label ? p.label.slice(0,10) : todayStr());
+  var taxRate    = taxRateForDate(ppStartIso(p));
   var activeEmps = getPeriodActiveEmps(p);
   var empFilter  = document.getElementById('rpt-emp').value;
 
@@ -2803,7 +2855,7 @@ function rptPeriodFigures(p){
   var all = [], gross = 0, tax = 0, hrs = 0;
   activeEmps.forEach(function(e){
     var ot   = calcEmpPeriodOT(p, e);
-    var rate = getRate(e, p.label ? p.label.slice(0,8) : todayStr());
+    var rate = getRate(e, ppStartIso(p));
     var eTax = +(ot.gross * taxRate).toFixed(2);
     all.push({
       emp:e, name:(employees[e]||EMP_DEFS[e]||{name:e}).name,
@@ -3393,7 +3445,7 @@ function toggleEmpActive(key){
   employees[key].active=!employees[key].active;
   if(!employees[key].active) employees[key].endDate=todayStr();
   else delete employees[key].endDate;
-  saveS('sdp_employees_v2',employees);
+  bgSaveEmployees();
   renderSettings();
 }
 
@@ -3961,7 +4013,7 @@ function saveEmployee(){
   } else {
     employees[key]={name,key,color:'#'+Math.floor(Math.random()*0xffffff).toString(16).padStart(6,'0'),active:true,startDate:eff,rates:[{from:eff,reg:+reg.toFixed(2)}]};
   }
-  saveS('sdp_employees_v2',employees);
+  bgSaveEmployees();
   closeModal('emp-modal');
   renderSettings();
   showToast('Employee saved ✓');
@@ -3998,7 +4050,7 @@ function saveNewCycle(){
     newCats[code]={...cats[code],origBudget:val};
   });
   cycles.push({id:yearLabel,start,end,cats:newCats,notes});
-  saveS('sdp_cycles_v2',cycles);
+  bgSaveCycles();
   currentCycle=yearLabel;
   document.getElementById('cycle-btn').textContent=yearLabel+' ▾';
   closeModal('cycle-modal');
@@ -4112,7 +4164,7 @@ function importData(event){
       timesheet=data.timesheet||{};taxRates=data.taxRates||[{date:'2025-12-01',rate:0.2064}];
       employees=data.employees||JSON.parse(JSON.stringify(EMP_DEFS));
       cycles=data.cycles||[{id:'2025-26',start:'2025-12-01',end:'2026-11-30',cats:JSON.parse(JSON.stringify(CATS_BASE))}];
-      saveAll();saveS('sdp_employees_v2',employees);saveS('sdp_cycles_v2',cycles);
+      saveAll();bgSaveEmployees();bgSaveCycles();
       switchTab(currentTab);showToast('Data restored ✓');
     }catch(err){showToast('Could not read backup file.');}
     event.target.value='';
