@@ -339,7 +339,7 @@ input[type=radio]{accent-color:var(--blue);width:14px;height:14px;cursor:pointer
     </div>
   </div>
   <div class="hdr-right">
-    <button class="cycle-btn" id="cycle-btn" onclick="toggleCycleMenu(event)">2025–26 ▾</button>
+    <button class="cycle-btn" id="cycle-btn" onclick="toggleCycleMenu(event)">▾</button>
     <div id="cycle-menu" style="display:none;position:absolute;top:48px;right:120px;background:#fff;border:1px solid var(--gray-bdr);border-radius:12px;padding:6px;z-index:200;box-shadow:0 8px 24px rgba(0,0,0,.15);min-width:160px;">
       <div id="cycle-list"></div>
       <div style="border-top:1px solid var(--gray-bdr);margin-top:4px;padding-top:4px;">
@@ -1162,9 +1162,43 @@ function saveAll(){
   // Also persist timesheet to localStorage as backup
   saveS('sdp_ts_v2', timesheet);savePeriodsLocal();saveAdjsLocal();saveS('sdp_settings_v2',settings);saveS('sdp_ts_v2',timesheet);saveS('sdp_taxrates_v2',taxRates);}
 
-let currentCycle = '2025-26';
 const SEED_CYCLE_ID = '2025-26';   // the cycle SEED_PERIODS belong to
+// `cycles` must come first: the opening cycle is chosen from it.
 let cycles       = loadS('sdp_cycles_v2',[{id:'2025-26',start:'2025-12-01',end:'2026-11-30',cats:JSON.parse(JSON.stringify(CATS_BASE))}]);
+
+// Which cycle the app opens on.
+//
+// This used to be hardcoded to the first cycle and never saved, so every
+// reload dropped back to 2025-26 however recently another cycle had been
+// picked. The opening cycle is now, in order:
+//   1. the cycle chosen last time, if it still exists;
+//   2. otherwise the cycle whose window contains today -- so the newest cycle
+//      becomes the default on its own each December, with nothing to change;
+//   3. otherwise the cycle that starts latest.
+// Dates are ISO (YYYY-MM-DD), so plain string comparison orders them correctly.
+const CYCLE_PREF_KEY = 'sdp_current_cycle_v1';
+function todayIso(){
+  var n = new Date();
+  return n.getFullYear() + '-' + String(n.getMonth()+1).padStart(2,'0')
+                         + '-' + String(n.getDate()).padStart(2,'0');
+}
+function defaultCycleId(){
+  var list = Array.isArray(cycles) ? cycles.filter(function(c){return c && c.id;}) : [];
+  if (!list.length) return SEED_CYCLE_ID;
+  var saved = null;
+  try { saved = localStorage.getItem(CYCLE_PREF_KEY); } catch(e) {}
+  if (saved && list.some(function(c){ return c.id === saved; })) return saved;
+  var t = todayIso();
+  var owns = list.filter(function(c){ return c.start && c.end && c.start <= t && t <= c.end; })[0];
+  if (owns) return owns.id;
+  return list.slice().sort(function(a,b){
+    return String(b.start||'').localeCompare(String(a.start||''));
+  })[0].id;
+}
+function rememberCycle(id){
+  try { localStorage.setItem(CYCLE_PREF_KEY, id); } catch(e) {}
+}
+let currentCycle = defaultCycleId();
 let periods      = loadS('sdp_periods_v2', SEED_PERIODS);
 let adjs         = loadS('sdp_adjs_v2',    SEED_ADJS);
 let settings     = loadS('sdp_settings_v2',{nsFee:375,nsFeeStart:'2025-12-01'});
@@ -3097,14 +3131,21 @@ function rptNsFee(){
   var fromV = document.getElementById('rpt-from').value;
   var toV   = document.getElementById('rpt-to').value;
   var budgetStart = cycleStartDate();
+  var budgetEnd   = cycleEndDate();
   var winStart = (fromV && parseIsoLocal(fromV)) || budgetStart;
   if (winStart < budgetStart) winStart = budgetStart;
   var winEnd   = (toV && parseIsoLocal(toV)) || TODAY;
-  if (winEnd > TODAY) winEnd = TODAY;
+  // Clamp to today AND to the end of the cycle. Without the second clamp, a
+  // closed cycle kept accruing fees after it ended: viewed on 12/4, the
+  // 2025-26 cycle billed a 13th NextStep month that catSpent() never counted.
+  if (winEnd > TODAY)      winEnd = TODAY;
+  if (winEnd > budgetEnd)  winEnd = budgetEnd;
   if (winEnd < winStart) return {months:0, amt:0};
+  var span = (budgetEnd.getFullYear()-budgetStart.getFullYear())*12 +
+             (budgetEnd.getMonth()-budgetStart.getMonth()) + 1;
   var months = (winEnd.getFullYear()-winStart.getFullYear())*12 +
                (winEnd.getMonth()-winStart.getMonth()) + 1;
-  months = Math.max(0, Math.min(months, 24));
+  months = Math.max(0, Math.min(months, span));
   return {months:months, amt:+(settings.nsFee * months).toFixed(2)};
 }
 
@@ -4284,6 +4325,7 @@ function saveNewCycle(){
   cycles.push({id:yearLabel,start,end,cats:newCats,notes});
   bgSaveCycles();
   currentCycle=yearLabel;
+  rememberCycle(yearLabel);
   // A brand-new cycle starts empty: no pay periods, no adjustments carried over.
   periods=[]; adjs=[]; selectedPpId=null;
   savePeriodsLocal(); saveAdjsLocal();
@@ -4295,6 +4337,11 @@ function saveNewCycle(){
 }
 
 function renderCycleMenu(){
+  // Keep the header button in step with the active cycle. It used to carry a
+  // hardcoded label that was only rewritten when a cycle was switched, so on
+  // load it could name a different cycle than the one actually open.
+  var cb=document.getElementById('cycle-btn');
+  if(cb) cb.textContent=currentCycle+' ▾';
   document.getElementById('cycle-list').innerHTML=cycles.map(c=>`
     <div class="dots-item" onclick="setCycle('${c.id}')" style="${c.id===currentCycle?'background:rgba(0,119,182,.08);color:var(--blue);':''}">${c.id} · ${fmtDateUS(c.start)}</div>`).join('');
 }
@@ -4304,6 +4351,7 @@ async function setCycle(id){
   savePeriodsLocal(); saveAdjsLocal(); saveS('sdp_ts_v2', timesheet);
 
   currentCycle=id;
+  rememberCycle(id);
   // Local copies first, so the tab repaints immediately even when offline.
   periods=loadS('sdp_periods_v2',SEED_PERIODS).filter(p=>(p.cycleId||SEED_CYCLE_ID)===id);
   adjs   =loadS('sdp_adjs_v2',SEED_ADJS).filter(a=>(a.cycleId||SEED_CYCLE_ID)===id);
