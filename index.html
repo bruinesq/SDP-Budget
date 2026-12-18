@@ -398,7 +398,7 @@ input[type=radio]{accent-color:var(--blue);width:14px;height:14px;cursor:pointer
           <div class="t-wrap"><table><thead><tr><th>Date</th><th>Code</th><th>Amount</th><th>Note</th><th></th></tr></thead><tbody id="adj-tbody"></tbody></table></div>
         </div>
         <div style="display:flex;gap:10px;">
-          <button class="btn btn-blue" style="flex:1;" onclick="openNewCycleModal()">🔄 Start New Cycle (12/1/26)</button>
+          <button class="btn btn-blue" style="flex:1;" onclick="openNewCycleModal()" id="new-cycle-btn">🔄 Start New Cycle</button>
         </div>
       </div>
     </div>
@@ -1558,6 +1558,9 @@ function renderBudget() {
   const avg=ppCount>0?ts/ppCount:0;
 
   document.getElementById('kpi-total-budget').textContent=fmt(tb);
+  const ncBtn=document.getElementById('new-cycle-btn');
+  if(ncBtn) { const ns=nextCycleDates().start;
+    ncBtn.textContent='🔄 Start New Cycle ('+(ns.getMonth()+1)+'/'+ns.getDate()+'/'+String(ns.getFullYear()).slice(-2)+')'; }
   document.getElementById('kpi-total-spent').textContent=fmt(ts);
   document.getElementById('kpi-remaining').textContent=fmt(tr);
   document.getElementById('kpi-pct').textContent=pct.toFixed(1)+'%';
@@ -4426,8 +4429,18 @@ function saveEmployee(){
 }
 
 // New cycle
+// The next cycle starts the day after the active cycle ends and runs one year.
+function nextCycleDates(){
+  var en=cycleEndDate();
+  var st=new Date(en.getFullYear(), en.getMonth(), en.getDate()+1);
+  var nx=new Date(st.getFullYear()+1, st.getMonth(), st.getDate()-1);
+  return {start:st, end:nx};
+}
 function openNewCycleModal(){
   const cats=cycleCats();
+  const nx=nextCycleDates();
+  document.getElementById('cyc-start').value=isoFromDate(nx.start);
+  document.getElementById('cyc-end').value=isoFromDate(nx.end);
   // Seed each code with the CURRENT adjusted budget (original + adjustments)
   // rather than the original figure, so a mid-cycle increase is not quietly
   // lost at rollover. Every amount stays editable before the cycle is created.
