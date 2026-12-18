@@ -2549,12 +2549,10 @@ function calcPeriodLive(p) {
 // pay period can mix codes (e.g. one worker on 310 Respite while the others
 // are on 320), and charging the whole period to its single code left 310 at
 // $0. Each worked day's wages (with CA overtime) are split across that day's
-// shift codes by hours, then summed. When the window uses only ONE code, the
-// period's own code is trusted instead, so older periods whose shifts were
-// never coded (they default to 320) keep the code the user chose.
+// shift codes by hours, then summed. The shift codes always decide; the
+// period's own code is used only when the Clock Log has no hours for it.
 //
-// With emp given, returns that employee's own split within the period (still
-// falling back to the period's code when the whole window uses one code).
+// With emp given, returns that employee's own split within the period.
 function periodCodeShares(p, emp) {
   var own = {}; own[p.code || '320'] = 1;
   var parts = p.label ? p.label.split(' - ') : [];
@@ -2591,7 +2589,7 @@ function periodCodeShares(p, emp) {
     }
   });
   var codes = Object.keys(byCode);
-  if (codes.length < 2 || total <= 0) return own;
+  if (!codes.length || total <= 0) return own;
   if (emp && empTotal > 0) { byCode = empByCode; total = empTotal; codes = Object.keys(byCode); }
   var shares = {};
   codes.forEach(function(c) { shares[c] = byCode[c] / total; });
