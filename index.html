@@ -924,6 +924,12 @@ function bgSaveTs(date, emp, s1, s2, s1code, s2code) {
   _flushTsSave(payload);
 }
 
+// The service code of each shift must be saved with the hours. Without it,
+// every reload read the shift back as the 320 default, so hours logged as
+// 310 were charged to 320 on every tab. If the database table has no code
+// columns yet, the save is retried without them so hours are never lost,
+// and the user is told once that codes are not being stored.
+var _tsCodeColsMissing = false;
 function _flushTsSave(p) {
   var row = {
     date:     p.date,
@@ -933,19 +939,33 @@ function _flushTsSave(p) {
     hrs:      +((p.s1||0)+(p.s2||0)).toFixed(4),
     cycle_id: cycleIdForDate(p.date)
   };
+  var withCodes = Object.assign({}, row, {
+    s1code: p.s1code || '320',
+    s2code: p.s2code || p.s1code || '320'
+  });
+  var post = function(body) {
+    return fetch(SUPA_URL+'/rest/v1/timesheet', {
+      method: 'POST',
+      headers: {...supaHdrs(), 'Prefer': 'return=minimal'},
+      body: JSON.stringify(body)
+    });
+  };
   supaDelete('timesheet', 'date=eq.'+p.date+'&emp=eq.'+p.emp)
     .catch(function(){})
-    .then(function(){
-      return fetch(SUPA_URL+'/rest/v1/timesheet', {
-        method: 'POST',
-        headers: {...supaHdrs(), 'Prefer': 'return=minimal'},
-        body: JSON.stringify(row)
-      });
-    })
+    .then(function(){ return post(_tsCodeColsMissing ? row : withCodes); })
     .then(function(r){
-      if (r && !r.ok) {
-        r.text().then(function(t){ console.error('TS save:', r.status, t); });
-      }
+      if (!r || r.ok) return;
+      return r.text().then(function(t){
+        if (!_tsCodeColsMissing && /s[12]code/i.test(t)) {
+          _tsCodeColsMissing = true;
+          showToast('⚠ Shift codes are not being saved: the timesheet table needs s1code and s2code columns.');
+          console.error('TS save: code columns missing:', t);
+          return post(row).then(function(r2){
+            if (r2 && !r2.ok) r2.text().then(function(t2){ console.error('TS save:', r2.status, t2); });
+          });
+        }
+        console.error('TS save:', r.status, t);
+      });
     })
     .catch(function(e){ console.warn('TS save error:', e); });
 }
