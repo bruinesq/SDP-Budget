@@ -2579,8 +2579,12 @@ function ensurePeriodsForClockLog() {
   // scans the clock log for any semi-monthly window that has logged hours
   // but no period record yet, and creates a bare stub for it (code carried
   // over from the most recent period, $0 until locked — the live-calc rules
-  // above take it from there). Purely additive: never edits or removes an
-  // existing period.
+  // above take it from there). The stub's service code is taken from the
+  // codes entered on the Clock Log shifts in that window; the most recent
+  // period's code is used only when the Clock Log names none. It never
+  // removes a period, and the only edit it makes is to correct the code of
+  // an UNLOCKED auto-created stub whose Clock Log hours all carry one other
+  // code (see below).
   var cyc = cycles.find(function(c) { return c.id === currentCycle; });
   var parseISO = function(s) { var parts = s.split('-'); return new Date(+parts[0], +parts[1] - 1, +parts[2]); };
   var cycStart = cyc ? parseISO(cyc.start) : null;
@@ -2614,8 +2618,9 @@ function ensurePeriodsForClockLog() {
   var added = false;
   Object.keys(neededLabels).forEach(function(label) {
     if (existingLabels[label]) return;
+    var logCode = clockLogCodeForLabel(label);
     var newPp = {
-      id: mintPpId(), label: label, code: lastCode, gross: 0, tax: 0,
+      id: mintPpId(), label: label, code: (logCode && logCode.code) || lastCode, gross: 0, tax: 0,
       locked: false, reconciled: false, note: 'Auto-created from Clock Log',
       cycleId: currentCycle, hrs: (function(){ var h={}; ALL_EMPS.forEach(function(k){h[k]=0;}); return h; })()
     };
@@ -2623,8 +2628,67 @@ function ensurePeriodsForClockLog() {
     bgAddPeriod(newPp);
     added = true;
   });
-  if (added) savePeriodsLocal();
-  return added;
+
+  // Heal stubs created before the code was read from the Clock Log. A new
+  // budget cycle has no prior period to copy, so its first stub defaulted to
+  // 320 even when every shift in that window was entered as 310, and the
+  // Budget tab then charged those wages to 320. Only unlocked, auto-created
+  // periods are touched, and only when ALL of their Clock Log hours carry a
+  // single code, so a code the user picked or a mixed-code window is left
+  // alone.
+  var healed = false;
+  cyclPeriods.forEach(function(p) {
+    if (p.locked) return;
+    if (String(p.note || '').indexOf('Auto-created from Clock Log') !== 0) return;
+    var logCode = clockLogCodeForLabel(p.label);
+    if (!logCode || !logCode.single || logCode.code === p.code) return;
+    p.code = logCode.code;
+    healed = true;
+    if (syncReady) {
+      supaDelete('pay_periods', 'id=eq.' + p.id)
+        .then(function() { return supaPost('pay_periods', periodToDb(p)); })
+        .catch(function(e) { console.warn('sync:', e); });
+    }
+  });
+
+  if (added || healed) savePeriodsLocal();
+  return added || healed;
+}
+
+// Service code(s) entered on Clock Log shifts within a pay-period window.
+// Returns {code, single} where code is the code with the most hours and
+// single is true when every logged hour in the window carries that code;
+// null when the window has no logged hours.
+function clockLogCodeForLabel(label) {
+  var parts = label ? label.split(' - ') : [];
+  if (parts.length < 2) return null;
+  var parseD = function(str) {
+    var m = str.trim().match(/(\d+)\/(\d+)\/(\d+)/);
+    if (!m) return null;
+    var yr = parseInt(m[3]); if (yr < 100) yr += 2000;
+    return new Date(yr, parseInt(m[1]) - 1, parseInt(m[2]));
+  };
+  var startD = parseD(parts[0]), endD = parseD(parts[1]);
+  if (!startD || !endD) return null;
+  var hrsByCode = {};
+  var d = new Date(startD.getTime());
+  while (d <= endD) {
+    var day = timesheet[isoFromDate(d)];
+    if (day) {
+      ALL_EMPS.forEach(function(e) {
+        var x = day[e];
+        if (!x) return;
+        var c1 = x.s1code || '320', c2 = x.s2code || c1;
+        if ((x.s1 || 0) > 0) hrsByCode[c1] = (hrsByCode[c1] || 0) + x.s1;
+        if ((x.s2 || 0) > 0) hrsByCode[c2] = (hrsByCode[c2] || 0) + x.s2;
+      });
+    }
+    d.setDate(d.getDate() + 1);
+  }
+  var codes = Object.keys(hrsByCode);
+  if (!codes.length) return null;
+  codes.sort(function(a, b) { return hrsByCode[b] - hrsByCode[a]; });
+  return {code: codes[0], single: codes.length === 1};
 }
 
 function getLastCumTax(code) {
