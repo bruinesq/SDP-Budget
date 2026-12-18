@@ -1487,8 +1487,8 @@ function periodCost(p){
   return p.locked ? (p.gross||0)+(p.tax||0) : calcPeriodLive(p).total;
 }
 function catSpent(code){
-  var ppSpent = periods.filter(p=>(p.cycleId||'2025-26')===currentCycle&&p.code===code)
-    .reduce((s,p)=>s+periodCost(p),0);
+  var ppSpent = periods.filter(p=>(p.cycleId||'2025-26')===currentCycle)
+    .reduce((s,p)=>s+periodCostForCode(p,code),0);
   if (code==='331') {
     // NextStep fees accrue monthly from the start of the ACTIVE cycle.
     ppSpent += +(settings.nsFee * cycleMonthsThrough(TODAY)).toFixed(2);
@@ -2544,6 +2544,56 @@ function calcPeriodLive(p) {
   return {hrs: hrsByEmp, gross: gross, tax: tax, total: +(gross + tax).toFixed(2), activeEmps: activeEmps};
 }
 
+// Share of a pay period's cost that belongs to each service code, taken from
+// the codes entered on its Clock Log shifts. A period carries one code, but a
+// pay period can mix codes (e.g. one worker on 310 Respite while the others
+// are on 320), and charging the whole period to its single code left 310 at
+// $0. Each worked day's wages (with CA overtime) are split across that day's
+// shift codes by hours, then summed. When the window uses only ONE code, the
+// period's own code is trusted instead, so older periods whose shifts were
+// never coded (they default to 320) keep the code the user chose.
+function periodCodeShares(p) {
+  var own = {}; own[p.code || '320'] = 1;
+  var parts = p.label ? p.label.split(' - ') : [];
+  if (parts.length < 2) return own;
+  var parseD = function(str) {
+    var m = str.trim().match(/(\d+)\/(\d+)\/(\d+)/);
+    if (!m) return null;
+    var yr = parseInt(m[3]); if (yr < 100) yr += 2000;
+    return new Date(yr, parseInt(m[1]) - 1, parseInt(m[2]));
+  };
+  var startD = parseD(parts[0]), endD = parseD(parts[1]);
+  if (!startD || !endD) return own;
+  var byCode = {}, total = 0;
+  ALL_EMPS.forEach(function(e) {
+    var rate  = getRate(e, ppStartIso(p));
+    var split = empDailyOt(e, isoFromDate(startD), isoFromDate(endD));
+    var d = new Date(startD.getTime());
+    while (d <= endD) {
+      var k = isoFromDate(d), x = timesheet[k] && timesheet[k][e], o = split[k];
+      if (x && o && o.hrs > 0) {
+        var cost = o.reg * rate.reg + o.ot15 * rate.ot + o.ot2 * rate.ot2;
+        var c1 = x.s1code || '320', c2 = x.s2code || c1;
+        var h1 = x.s1 || 0, h2 = x.s2 || 0;
+        if (h1 > 0) byCode[c1] = (byCode[c1] || 0) + cost * h1 / o.hrs;
+        if (h2 > 0) byCode[c2] = (byCode[c2] || 0) + cost * h2 / o.hrs;
+        total += cost;
+      }
+      d.setDate(d.getDate() + 1);
+    }
+  });
+  var codes = Object.keys(byCode);
+  if (codes.length < 2 || total <= 0) return own;
+  var shares = {};
+  codes.forEach(function(c) { shares[c] = byCode[c] / total; });
+  return shares;
+}
+// Cost of period p charged to one service code.
+function periodCostForCode(p, code) {
+  var share = periodCodeShares(p)[code] || 0;
+  return share ? periodCost(p) * share : 0;
+}
+
 function periodLabelForDate(d) {
   // Standard semi-monthly pay-period window: 1st–15th, 16th–end of month.
   var y = d.getFullYear(), m = d.getMonth();
@@ -2917,8 +2967,8 @@ function renderRecStep2() {
 
 function catSpentReconciled(code) {
   var ppTotal = periods.filter(function(p){
-    return (p.cycleId||'2025-26')===currentCycle && p.code===code;
-  }).reduce(function(s,p){return s+periodCost(p);},0);
+    return (p.cycleId||'2025-26')===currentCycle;
+  }).reduce(function(s,p){return s+periodCostForCode(p,code);},0);
   var adjTotal = adjs.filter(function(a){
     return (a.cycleId||'2025-26')===currentCycle && a.code===code;
   }).reduce(function(s,a){return s+a.amt;},0);
@@ -4467,11 +4517,17 @@ function cycleSummary(cyc){
     per[c] = {budget:+bud.toFixed(2), spent:0, label:cats[c].label};
   });
   mine.forEach(function(p){
-    var c=p.code||'320';
-    if(!per[c]) per[c]={budget:0,spent:0,label:(cats[c]&&cats[c].label)||c.toUpperCase()};
     // Locked periods keep their stored figures, matching periodCost().
-    per[c].spent += p.locked ? ((p.gross||0)+(p.tax||0))
-                             : (cyc.id===currentCycle ? calcPeriodLive(p).total : ((p.gross||0)+(p.tax||0)));
+    var cost = p.locked ? ((p.gross||0)+(p.tax||0))
+                        : (cyc.id===currentCycle ? calcPeriodLive(p).total : ((p.gross||0)+(p.tax||0)));
+    // Only the active cycle's Clock Log is loaded, so split by shift code
+    // there; other cycles stay on each period's own code.
+    var shares = {}; shares[p.code||'320'] = 1;
+    if (cyc.id===currentCycle) shares = periodCodeShares(p);
+    Object.keys(shares).forEach(function(c){
+      if(!per[c]) per[c]={budget:0,spent:0,label:(cats[c]&&cats[c].label)||c.toUpperCase()};
+      per[c].spent += cost * shares[c];
+    });
   });
   // NextStep accrues monthly from the cycle start, capped at today.
   var st=parseIsoLocal(cyc.start), en=parseIsoLocal(cyc.end), upto=(TODAY<en?TODAY:en);
