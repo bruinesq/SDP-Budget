@@ -1665,7 +1665,7 @@ function renderPeriods() {
     return `<tr onclick="selectPeriodRow('${p.id}')" class="${isSel?'selected':''}">
       <td><span class="chevron" id="chev-${p.id}" style="color:var(--blue);font-size:14px;font-weight:700;transition:transform .2s;${isSel?'display:inline-block;transform:rotate(90deg)':''}">›</span></td>
       <td class="mono">${fmtPpId(p.id)}</td><td>${p.label}</td>
-      <td><span class="badge ${BADGE[p.code]||'b320'}">${(p.code||'').toUpperCase()}</span></td>
+      <td>${periodCodeBadges(p)}</td>
       <td class="mono">${fmtH(hrs.cor||0)}</td>
       <td class="mono">${fmtH(hrs.mav||0)}</td>
       <td class="mono">${fmtH(hrs.raf||0)}</td>
@@ -2031,7 +2031,7 @@ function renderTimesheet() {
     const totalHrs=ACTIVE_EMPS.reduce((s,e)=>s+(p.hrs?.[e]||0),0);
     return `<tr>
       <td class="mono">${fmtPpId(p.id)}</td><td>${p.label}</td>
-      <td><span class="badge ${'b'+p.code}">${(p.code||'').toUpperCase()}</span></td>
+      <td>${periodCodeBadges(p)}</td>
       <td class="mono">${fmtH(p.hrs?.cor||0)}</td>
       <td class="mono">${fmtH(p.hrs?.mav||0)}</td>
       <td class="mono">${fmtH(p.hrs?.raf||0)}</td>
@@ -2552,7 +2552,10 @@ function calcPeriodLive(p) {
 // shift codes by hours, then summed. When the window uses only ONE code, the
 // period's own code is trusted instead, so older periods whose shifts were
 // never coded (they default to 320) keep the code the user chose.
-function periodCodeShares(p) {
+//
+// With emp given, returns that employee's own split within the period (still
+// falling back to the period's code when the whole window uses one code).
+function periodCodeShares(p, emp) {
   var own = {}; own[p.code || '320'] = 1;
   var parts = p.label ? p.label.split(' - ') : [];
   if (parts.length < 2) return own;
@@ -2564,7 +2567,7 @@ function periodCodeShares(p) {
   };
   var startD = parseD(parts[0]), endD = parseD(parts[1]);
   if (!startD || !endD) return own;
-  var byCode = {}, total = 0;
+  var byCode = {}, total = 0, empByCode = {}, empTotal = 0;
   ALL_EMPS.forEach(function(e) {
     var rate  = getRate(e, ppStartIso(p));
     var split = empDailyOt(e, isoFromDate(startD), isoFromDate(endD));
@@ -2578,15 +2581,30 @@ function periodCodeShares(p) {
         if (h1 > 0) byCode[c1] = (byCode[c1] || 0) + cost * h1 / o.hrs;
         if (h2 > 0) byCode[c2] = (byCode[c2] || 0) + cost * h2 / o.hrs;
         total += cost;
+        if (e === emp) {
+          if (h1 > 0) empByCode[c1] = (empByCode[c1] || 0) + cost * h1 / o.hrs;
+          if (h2 > 0) empByCode[c2] = (empByCode[c2] || 0) + cost * h2 / o.hrs;
+          empTotal += cost;
+        }
       }
       d.setDate(d.getDate() + 1);
     }
   });
   var codes = Object.keys(byCode);
   if (codes.length < 2 || total <= 0) return own;
+  if (emp && empTotal > 0) { byCode = empByCode; total = empTotal; codes = Object.keys(byCode); }
   var shares = {};
   codes.forEach(function(c) { shares[c] = byCode[c] / total; });
   return shares;
+}
+// Code badge(s) for a period: one badge per service code its shifts use.
+function periodCodeBadges(p) {
+  return Object.keys(periodCodeShares(p)).sort().map(function(c) {
+    return '<span class="badge b' + c + '">' + c.toUpperCase() + '</span>';
+  }).join(' ');
+}
+function periodCodeLabel(p) {
+  return Object.keys(periodCodeShares(p)).sort().join('/').toUpperCase();
 }
 // Cost of period p charged to one service code.
 function periodCostForCode(p, code) {
@@ -2803,7 +2821,7 @@ function renderRecHistory(cyclPeriods) {
     return '<tr data-pid="'+p.id+'" style="cursor:pointer;">'+
       '<td class="mono" style="font-weight:700;">'+p.id+'</td>'+
       '<td style="font-size:12px;">'+p.label+'</td>'+
-      '<td><span class="badge b'+p.code+'">'+p.code+'</span></td>'+
+      '<td>'+periodCodeBadges(p)+'</td>'+
       '<td class="mono right">'+(gross?fmt(gross)+estTag:'—')+'</td>'+
       '<td class="mono right">'+(tax?fmt(tax):'—')+'</td>'+
       '<td class="mono right" style="font-weight:700;">'+(total>0?fmt(total):'—')+'</td>'+
@@ -3143,7 +3161,7 @@ function rptFilteredPeriods(){
 
   return periods.filter(function(p){
     if ((p.cycleId||'2025-26') !== currentCycle) return false;
-    if (codeV !== 'all' && p.code !== codeV) return false;
+    if (codeV !== 'all' && !(periodCodeShares(p)[codeV] > 0)) return false;
     if (fromV || toV){
       var r = rptPeriodRange(p);
       if (!r) return false;
@@ -3342,13 +3360,19 @@ function rptByCode(pers){
   pers.forEach(function(p){
     var f = rptPeriodFigures(p);
     if (empFilter !== 'all' && f.hrs === 0 && f.gross === 0) return;
-    var c = p.code || '320';
-    if (!byCode[c]) byCode[c] = {hrs:0, gross:0, tax:0, n:0, est:false, ns:0};
-    byCode[c].hrs   += f.hrs;
-    byCode[c].gross += f.gross;
-    byCode[c].tax   += f.tax;
-    byCode[c].n     += 1;
-    if (f.estimated) byCode[c].est = true;
+    // Split by the codes on the Clock Log shifts (the filtered employee's
+    // own shifts when one is selected).
+    var shares = periodCodeShares(p, empFilter !== 'all' ? empFilter : undefined);
+    Object.keys(shares).forEach(function(c){
+      if (codeV !== 'all' && c !== codeV) return;
+      var sh = shares[c];
+      if (!byCode[c]) byCode[c] = {hrs:0, gross:0, tax:0, n:0, est:false, ns:0};
+      byCode[c].hrs   += f.hrs * sh;
+      byCode[c].gross += f.gross * sh;
+      byCode[c].tax   += f.tax * sh;
+      byCode[c].n     += 1;
+      if (f.estimated) byCode[c].est = true;
+    });
   });
 
   // NextStep monthly fees land on 331 and are not wages, so they are added
@@ -3469,8 +3493,10 @@ function rptByEmp(pers){
       b.reg += r.reg; b.ot15 += r.ot15; b.ot2 += r.ot2; b.hrs += r.hrs;
       b.gross += r.gross; b.tax += r.tax; b.n += 1;
       if (r.estimated) b.est = true;
-      var c = p.code || '320';
-      b.codes[c] = +((b.codes[c]||0) + r.gross + r.tax).toFixed(2);
+      var sh = periodCodeShares(p, r.emp);
+      Object.keys(sh).forEach(function(c){
+        b.codes[c] = +((b.codes[c]||0) + (r.gross + r.tax) * sh[c]).toFixed(2);
+      });
     });
   });
 
@@ -3549,7 +3575,7 @@ function rptByPeriod(pers){
     var empRows = f.rows.filter(function(r){
       return !(r.hrs === 0 && r.gross === 0);   // skip no-activity employees
     }).map(function(r){
-      _rptLastRows.push([fmtPpId(p.id), p.label, (p.code||'').toUpperCase(), r.name,
+      _rptLastRows.push([fmtPpId(p.id), p.label, periodCodeLabel(p), r.name,
         r.reg.toFixed(2), r.rateReg.toFixed(2), r.ot15.toFixed(2), r.ot2.toFixed(2),
         r.hrs.toFixed(2), r.gross.toFixed(2), (f.taxRate*100).toFixed(2)+'%',
         r.tax.toFixed(2), r.total.toFixed(2)]);
@@ -3572,7 +3598,7 @@ function rptByPeriod(pers){
       + '<div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;margin-bottom:9px;">'
         + '<div class="rpt-sec-title" style="margin-bottom:0;">'
           + fmtPpId(p.id) + ' &nbsp;·&nbsp; ' + p.label
-          + ' &nbsp;<span class="badge b' + (p.code||'320') + '">' + (p.code||'').toUpperCase() + '</span>'
+          + ' &nbsp;' + periodCodeBadges(p)
         + '</div>'
         + '<div style="font-size:13px;font-weight:800;font-family:IBM Plex Mono,monospace;color:var(--blue);">'
           + fmt(f.total) + '</div>'
